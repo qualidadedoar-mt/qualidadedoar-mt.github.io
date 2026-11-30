@@ -2,7 +2,8 @@ rules_version = '2';
 
 // QAR · Qualidade do Ar MT
 // Acesso só para contas criadas pelo administrador no Authentication e liberadas em users/{uid}.
-// O coletor (GitHub Actions) e o agente local gravam com a conta de serviço (Admin SDK),
+// Papéis: leitor (público em geral), sema (equipe técnica que responde e revisa boletins), admin.
+// O coletor e o boletim (GitHub Actions) gravam com a conta de serviço (Admin SDK),
 // que não passa por estas regras.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -12,6 +13,9 @@ service cloud.firestore {
     function perfil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function ativo() { return logado() && temPerfil() && perfil().status == 'active'; }
     function admin() { return ativo() && perfil().role == 'admin'; }
+    function daEquipe() { return ativo() && perfil().role in ['sema', 'admin']; }
+    function texto(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+    function mudou() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
     // Perfis: na primeira entrada a pessoa cria o próprio perfil como "pending";
     // só o admin ativa, bloqueia ou muda o papel.
@@ -26,16 +30,97 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(['email', 'status', 'role', 'criado', 'atualizado'])
         && request.resource.data.email == resource.data.email
         && request.resource.data.status in ['pending', 'active', 'blocked']
-        && request.resource.data.role in ['leitor', 'admin'];
+        && request.resource.data.role in ['leitor', 'sema', 'admin'];
       allow delete: if admin() && request.auth.uid != uid;
     }
 
-    // Resumo publicado pelo coletor e histórico diário: leitura para contas ativas.
+    // Publicado pelas rotinas: resumo em tempo real, medições do dia e boletins.
     match /portal/{doc} { allow read: if ativo(); allow write: if false; }
     match /historico/{dia} { allow read: if ativo(); allow write: if false; }
+    match /medicoes/{dia} { allow read: if ativo(); allow write: if false; }
+    match /boletins_mes/{mes} { allow read: if ativo(); allow write: if false; }
+    match /boletins/{dia} {
+      allow read: if ativo();
+      // a equipe Sema só acrescenta a observação técnica (revisão do boletim)
+      allow update: if daEquipe()
+        && mudou().hasOnly(['observacao', 'revisado_por', 'revisado_em'])
+        && request.resource.data.observacao is string && request.resource.data.observacao.size() <= 2000
+        && request.resource.data.revisado_por == request.auth.token.email
+        && request.resource.data.revisado_em == request.time;
+      allow create, delete: if false;
+    }
 
     // Entrada das estações locais (Thermo Grid 5000, AQMS06): só o admin consulta.
     match /entrada/{id} { allow read: if admin(); allow write: if false; }
+
+    // Comunidade: "como está o ar na sua região".
+    match /comentarios/{id} {
+      allow read: if ativo();
+      allow create: if ativo()
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'municipio', 'percepcao', 'texto', 'criado', 'equipe', 'iqar_ref', 'confirmacoes'])
+        && request.resource.data.uid == request.auth.uid
+        && texto(request.resource.data.nome, 40)
+        && texto(request.resource.data.municipio, 60)
+        && request.resource.data.percepcao in ['boa', 'fumaca', 'poeira', 'odor', 'queimada', 'outro']
+        && texto(request.resource.data.texto, 500)
+        && request.resource.data.criado == request.time
+        && request.resource.data.equipe == daEquipe()
+        && (request.resource.data.iqar_ref == null || request.resource.data.iqar_ref is int)
+        && request.resource.data.confirmacoes == [];
+      // "Eu também sinto": cada pessoa só põe ou tira o próprio uid
+      allow update: if ativo()
+        && mudou().hasOnly(['confirmacoes'])
+        && request.resource.data.confirmacoes is list
+        && request.resource.data.confirmacoes.size() <= 5000
+        && request.resource.data.confirmacoes.toSet().difference(resource.data.confirmacoes.toSet())
+             .union(resource.data.confirmacoes.toSet().difference(request.resource.data.confirmacoes.toSet()))
+             == [request.auth.uid].toSet();
+      allow delete: if ativo() && (resource.data.uid == request.auth.uid || daEquipe());
+    }
+
+    // Pergunte à Sema: cada pergunta é uma conversa entre quem perguntou e a equipe.
+    // A equipe pode publicar a conversa (publica = true) para todos verem como pergunta frequente.
+    function podeVer(p) { return ativo() && (p.uid == request.auth.uid || daEquipe() || p.publica == true); }
+    match /perguntas/{pid} {
+      allow read: if podeVer(resource.data);
+      allow create: if ativo()
+        && request.resource.data.keys().hasOnly(['uid', 'nome', 'municipio', 'assunto', 'texto', 'status', 'publica', 'criado', 'atualizado', 'ultimo'])
+        && request.resource.data.uid == request.auth.uid
+        && texto(request.resource.data.nome, 40)
+        && (request.resource.data.municipio == null || texto(request.resource.data.municipio, 60))
+        && texto(request.resource.data.assunto, 120)
+        && texto(request.resource.data.texto, 2000)
+        && request.resource.data.status == 'aberta'
+        && request.resource.data.publica == false
+        && request.resource.data.criado == request.time
+        && request.resource.data.atualizado == request.time
+        && request.resource.data.ultimo == 'cidadao';
+      allow update: if ativo() && request.resource.data.atualizado == request.time && (
+        (daEquipe()
+          && mudou().hasOnly(['status', 'publica', 'atualizado', 'ultimo'])
+          && request.resource.data.status in ['aberta', 'respondida', 'encerrada']
+          && request.resource.data.publica is bool
+          && request.resource.data.ultimo in ['cidadao', 'equipe'])
+        || (resource.data.uid == request.auth.uid && resource.data.status != 'encerrada'
+          && mudou().hasOnly(['status', 'atualizado', 'ultimo'])
+          && request.resource.data.status == 'aberta'
+          && request.resource.data.ultimo == 'cidadao'));
+      allow delete: if admin();
+
+      match /mensagens/{mid} {
+        function pergunta() { return get(/databases/$(database)/documents/perguntas/$(pid)).data; }
+        allow read: if podeVer(pergunta());
+        allow create: if ativo()
+          && request.resource.data.keys().hasOnly(['uid', 'nome', 'texto', 'criado', 'equipe'])
+          && request.resource.data.uid == request.auth.uid
+          && texto(request.resource.data.nome, 40)
+          && texto(request.resource.data.texto, 2000)
+          && request.resource.data.criado == request.time
+          && request.resource.data.equipe == daEquipe()
+          && (daEquipe() || (pergunta().uid == request.auth.uid && pergunta().status != 'encerrada'));
+        allow delete: if daEquipe();
+      }
+    }
 
     match /{document=**} { allow read, write: if false; }
   }

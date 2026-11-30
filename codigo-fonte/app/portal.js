@@ -1,41 +1,9 @@
 // Portal QAR: dados, cálculo do IQAr no navegador, mapa e telas.
 import { GEO } from "./geo.js";
-const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
-const fmt=(v,d=0)=>v==null||isNaN(v)?"–":v.toLocaleString("pt-BR",{minimumFractionDigits:d,maximumFractionDigits:d});
+import { $, $$, fmt, esc, LV, BP, HEALTH, iqar, lvOf, pill, COD, composicaoHTML } from "./comum.js";
 const store={get(k,d){try{const v=localStorage.getItem("qar."+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem("qar."+k,JSON.stringify(v))}catch(e){}}};
-
-/* ---------- IQAr (Conama 506/2024, orientação técnica MMA jan/2025) ---------- */
-const LV=[null,
- {n:1,name:"Boa",c:"var(--n1)",lo:0,hi:40},
- {n:2,name:"Moderada",c:"var(--n2)",lo:41,hi:80},
- {n:3,name:"Ruim",c:"var(--n3)",lo:81,hi:120},
- {n:4,name:"Muito ruim",c:"var(--n4)",lo:121,hi:200},
- {n:5,name:"Péssima",c:"var(--n5)",lo:201,hi:400}];
-const BP={ // limites superiores de concentração por faixa
- "MP2,5":{per:"24 h",u:"µg/m³",b:[15,50,75,125,300]},
- "MP10":{per:"24 h",u:"µg/m³",b:[45,100,150,250,600]},
- "O3":{per:"8 h",u:"µg/m³",b:[100,130,160,200,800]},
- "NO2":{per:"1 h",u:"µg/m³",b:[200,240,320,1130,3750]},
- "SO2":{per:"24 h",u:"µg/m³",b:[40,50,125,800,2620]},
- "CO":{per:"8 h",u:"ppm",b:[9,11,13,15,50]}};
-const HEALTH=[null,
- "Sem riscos esperados à saúde.",
- "Pessoas de grupos sensíveis (crianças, idosos e pessoas com doenças respiratórias ou cardíacas) podem ter tosse seca e cansaço. A população em geral não é afetada.",
- "Toda a população pode ter tosse seca, cansaço e ardor nos olhos, nariz e garganta. Grupos sensíveis podem ter efeitos mais sérios.",
- "Toda a população pode ter sintomas mais intensos, como falta de ar e respiração ofegante. Grupos sensíveis podem ter efeitos ainda mais graves.",
- "Risco de manifestações sérias de doenças respiratórias e cardiovasculares e aumento de mortes prematuras em grupos sensíveis."];
-function roundEven(x){const f=Math.floor(x),d=x-f;if(Math.abs(d-.5)<1e-9)return f%2===0?f:f+1;return Math.round(x)}
-function iqar(pol,c){
-  if(c==null||isNaN(c))return null;
-  const b=BP[pol].b; c=pol==="CO"?Math.round(c*10)/10:roundEven(c);
-  let lo=0;
-  for(let i=0;i<5;i++){
-    if(c<=b[i]){const L=LV[i+1];const ci=i===0?0:b[i-1];const ii=i===0?0:L.lo;return Math.round(ii+(L.hi-ii)/(b[i]-ci)*(c-ci))}
-  }
-  return 400;
-}
-const lvOf=i=>i==null?null:i<=40?1:i<=80?2:i<=120?3:i<=200?4:5;
-const pill=(n,txt)=>`<span class="pill${n===2?" l2":""}" style="background:${LV[n].c}">${txt||("N"+n+" "+LV[n].name)}</span>`;
+// índices por poluente (chaves curtas) a partir das concentrações {"MP2,5": v, ...}
+const indicesDe=pol=>{const o={};for(const p in pol||{})if(COD[p]&&BP[p]&&pol[p]!=null)o[COD[p]]=iqar(p,pol[p]);return o};
 
 /* ---------- Geografia ---------- */
 const [LON0,LON1,LAT0,LAT1,KX,SX]=GEO.b;
@@ -194,6 +162,8 @@ function munState(name){
   if(m&&m.st.some(o=>o.online))return{name,iqar:m.iqar,lv:m.lv,dom:m.dom,pm25:m.pm25,pm1h:(()=>{const v=m.st.filter(o=>o.online&&o.pm1h!=null).map(o=>o.pm1h);return v.length?Math.max(...v):null})(),measured:true,st:m.st};
   const e=D.idw[name];return{name,iqar:e.iqar,lv:lvOf(e.iqar),dom:"MP2,5",pm25:e.pm25,pm1h:null,measured:false,dist:e.dist,st:m?m.st:[]};
 }
+// concentrações da estação que define o IQAr do município
+function munPol(ms){const o=(ms.st||[]).filter(o=>o.online&&o.iqar!=null).sort((a,b)=>b.iqar-a.iqar)[0];return o?o.pol:{}}
 function forecast(name){
   const st=munState(name); const r=rng("fc"+name+SCN); const H=D.now.getHours(); const out=[];
   for(let k=1;k<=72;k++){const h=(H+k)%24;let tr;
@@ -220,9 +190,10 @@ function renderHero(){
     <div class="facts">
       <div><b>${fmt(s.pm25,1)}</b><span>MP2,5 média 24 h (µg/m³)</span></div>
       <div><b>${s.pm1h==null?"–":fmt(s.pm1h,1)}</b><span>MP2,5 última hora</span></div>
-      <div><b>${s.dom}</b><span>poluente dominante</span></div>
+      <div><b>${s.dom||"–"}</b><span>poluente que determina o IQAr</span></div>
       <div><b>${fmt(s.pm25/15,1)}×</b><span>a diretriz da OMS (15 µg/m³)</span></div>
     </div>
+    ${s.measured?composicaoHTML(indicesDe(munPol(s))):""}
     <div class="profiles" role="group" aria-label="Recomendação para o perfil">${Object.entries(PROFS).map(([k,v])=>`<button type="button" class="chip" data-prof="${k}" aria-pressed="${k===PROF}">${v}</button>`).join("")}</div>
     <div class="advice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16h.01"/></svg><div><b>${ADV[s.lv][PROF]}</b><p class="small muted" style="margin-top:4px">${HEALTH[s.lv]}</p></div></div>
   </div>`;
@@ -343,6 +314,7 @@ function renderPanel(){
   const gas=s.t!=="pa"?Object.entries(o.pol).filter(([p])=>p!=="MP2,5").map(([p,v])=>`<div><b>${fmt(v,p==="CO"?1:0)}</b><span>${p} ${BP[p]?BP[p].per+" ("+BP[p].u+")":"(ppb)"}</span></div>`).join(""):`<div><b>${fmt(o.pm10)}</b><span>MP10 24 h (µg/m³)</span></div><div><b>${fmt(o.rh)}%</b><span>umidade relativa</span></div>`;
   el.innerHTML=`<span class="eyebrow">${TYPE[s.t]}</span><h3 style="margin:4px 0 2px">${s.name}</h3><p class="small muted">${s.mun} · ${s.op}</p>
   <div style="margin:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${o.online?pill(o.lv,"IQAr "+o.iqar+" · "+LV[o.lv].name):`<span class="pill" style="background:var(--nd)">Fora do ar</span>`}<span class="small muted">dominante: ${o.dom}</span></div>
+  ${o.online?composicaoHTML(indicesDe(o.pol)):""}
   <div class="kv"><div><b>${fmt(o.pm1h,1)}</b><span>MP2,5 1 h</span></div><div><b>${fmt(o.pm25,1)}</b><span>MP2,5 24 h</span></div>${gas}</div>
   ${lineChart(o.ser)}
   <div class="health" style="margin-top:8px"><span><i class="dot" style="background:${o.online?"var(--n1)":"var(--n4)"}"></i>${o.online?"Última leitura "+ago(o.lastSeenMin):(o.qc?o.qc:"Sem dados "+ago(o.lastSeenMin))}</span><span>Completude 24 h: ${o.comp==null?"–":o.comp+"%"}</span>${o.rep?"":`<span>Média 24 h ainda não representativa</span>`}${o.ab!=null?`<span>Canais A/B: diferença ${fmt(o.ab,1)} µg/m³</span><span>Correção EPA + ajuste local</span>`:`<span>Método de referência</span>`}</div>`;
@@ -351,7 +323,7 @@ function renderPanel(){
 /* ---------- Alertas: formulário ---------- */
 function fillSelects(){
   const opts=MUN.map(m=>m.n).sort((a,b)=>a.localeCompare(b,"pt")).map(n=>`<option${n===CUR?" selected":""}>${n}</option>`).join("");
-  $("#a-mun").innerHTML=opts; $("#r-mun").innerHTML=opts;
+  $("#a-mun").innerHTML=opts;
 }
 function alertPreview(){
   const sel=[...$("#a-mun").selectedOptions].map(o=>o.value); const m=sel[0]||CUR; const st=munState(m);
@@ -360,58 +332,8 @@ function alertPreview(){
   $("#a-preview").innerHTML=`<div class="hd">${lv>=4?"Alerta":"Atenção"}: ar ${LV[lv].name.toLowerCase()} em ${m}</div>IQAr ${fake} (MP2,5). ${ADV[lv][prof]}\n\nPrevisão: melhora a partir das 10h de amanhã.\nDetalhes e mapa: qar.mt.gov.br/${norm(m).replace(/ /g,"-")}`;
 }
 
-/* ---------- Boletim ---------- */
-function bulletinData(){
-  const rows=Object.keys(D.mun).map(munState).sort((a,b)=>b.iqar-a.iqar);
-  const regs={};rows.forEach(r=>{const g=REGION[r.name]||"Outros";if(!regs[g]||r.iqar>regs[g].iqar)regs[g]={...r,reg:g}});
-  return{rows,regs:Object.values(regs).sort((a,b)=>b.iqar-a.iqar)};
-}
-function renderBulletin(){
-  const {rows,regs}=bulletinData(); const d=D.now.toLocaleDateString("pt-BR",{day:"2-digit",month:"long",year:"numeric"});
-  const worst=rows[0]; const cnt=[0,0,0,0,0,0];rows.forEach(r=>cnt[r.lv]++);
-  const num=String(SCN==="fogo"?255:325);
-  const real=D.real; const hr=D.now.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
-  const sum=real?`${rows.filter(r=>r.measured).length} municípios com medição válida. ${cnt[1]} na faixa Boa, ${cnt[2]} Moderada e ${cnt[3]+cnt[4]+cnt[5]} em Ruim ou pior. Pior situação em ${worst.name} (IQAr ${worst.iqar}, ${LV[worst.lv].name}, poluente ${worst.dom}).`:SCN==="fogo"?`Episódio crítico de poluição por queimadas em curso. ${cnt[4]+cnt[5]} dos ${rows.length} municípios monitorados estão nas faixas Muito ruim ou Péssima, com pior situação em ${worst.name} (IQAr ${worst.iqar}). A fumaça vem de focos no Pantanal, no noroeste e no Araguaia, e a previsão indica piora na madrugada.`:`Qualidade do ar boa na maior parte do estado após as chuvas da semana. ${cnt[1]} dos ${rows.length} municípios monitorados estão na faixa Boa. A exceção é ${worst.name} (IQAr ${worst.iqar}, ${LV[worst.lv].name}), afetada por focos de calor no vale do Araguaia, com previsão de piora durante a noite.`;
-  $("#bulletin").innerHTML=`<div class="bul-head"><div><span class="eyebrow">${real?"Rascunho automático":"Boletim nº "+num+"/2026"} · Sema-MT e UFMT/PPGFA</span><h2 style="margin-top:4px">Qualidade do ar em Mato Grosso</h2><p class="muted">${d} · médias de 24 horas até as ${real?hr:"10h"}</p></div>${pill(worst.lv,"Pior: N"+worst.lv+" "+LV[worst.lv].name)}</div>
-  <h3>Resumo</h3><p style="margin-top:4px;max-width:70ch">${sum}</p>
-  <div class="regions">${regs.map(r=>`<div style="--lvl:${LV[r.lv].c}"><span class="small muted">${r.reg}</span><b>${LV[r.lv].name}</b><span class="small num">IQAr ${r.iqar} · ${r.name}</span></div>`).join("")}</div>
-  <h3>Municípios monitorados</h3>
-  <div class="tblwrap"><table style="margin-top:6px"><thead><tr><th>Município</th><th class="r">IQAr</th><th>Classe</th><th class="r">MP2,5 24 h</th><th>Dominante</th>${real?"":"<th>Amanhã</th>"}</tr></thead><tbody>${rows.map(r=>{if(real)return `<tr><td>${r.name}${r.measured?"":" *"}</td><td class="r num"><b>${r.iqar}</b></td><td>${pill(r.lv,LV[r.lv].name)}</td><td class="r num">${fmt(r.pm25,1)}</td><td>${r.dom}</td></tr>`;const f=forecast(r.name).slice(14,38);const fi=iqar("MP2,5",f.reduce((a,b)=>a+b,0)/24);const fl=lvOf(fi);return `<tr><td>${r.name}${r.measured?"":" *"}</td><td class="r num"><b>${r.iqar}</b></td><td>${pill(r.lv,LV[r.lv].name)}</td><td class="r num">${fmt(r.pm25,1)}</td><td>${r.dom}</td><td><i class="dot" style="background:${LV[fl].c}"></i> ${LV[fl].name}</td></tr>`}).join("")}</tbody></table></div>
-  <p class="small muted" style="margin-top:6px">* Sensor fora do ar; valor estimado por interpolação.</p>
-  <h3 style="margin-top:14px">Recomendações</h3>
-  <ul style="margin:6px 0 0;padding-left:18px">${[...new Set(rows.map(r=>r.lv))].sort((a,b)=>b-a).map(l=>`<li><b>${LV[l].name}:</b> ${ADV[l].geral} Grupos sensíveis: ${ADV[l].sens.charAt(0).toLowerCase()+ADV[l].sens.slice(1)}</li>`).join("")}</ul>
-  <p class="small muted" style="margin-top:14px">Método: IQAr calculado conforme a Resolução Conama nº 506/2024 e a orientação técnica do MMA de janeiro de 2025. Sensores PurpleAir corrigidos pela equação da US EPA e por ajuste local com a estação de referência Thermo Grid 5000 (UFMT). Dados sujeitos a validação.</p>`;
-  // social card
-  const c=munState("Cuiabá");
-  $("#social").innerHTML=`<div class="social${c.lv===2?" l2":""}" style="--lvl:${LV[c.lv].c}"><div><div style="font-weight:700">QAR · Mato Grosso</div><div style="opacity:.85;font-size:.85rem">${d}</div></div><div><div style="opacity:.9">Cuiabá</div><b>${c.iqar}</b><div style="font-weight:700;font-size:1.2rem">Qualidade ${LV[c.lv].name.toLowerCase()}</div></div><div style="font-size:.82rem;opacity:.92">${ADV[c.lv].geral}</div></div>`;
-  // arquivo
-  if(real){$("#archive").innerHTML=`<li class="muted small">O arquivo começa com o primeiro boletim validado.</li>`;return}
-  const r=rng("arq"+SCN);const items=[];for(let k=1;k<=6;k++){const dt=new Date(D.now.getTime()-k*864e5);const lv=SCN==="fogo"?3+Math.floor(r()*3):(k===1?3:1+Math.floor(r()*2));items.push(`<li><span>${dt.toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"})} · nº ${+num-k}</span>${pill(lv,LV[lv].name)}</li>`)}
-  $("#archive").innerHTML=items.join("");
-}
-function bulletinText(kind){
-  const {rows}=bulletinData(); const d=D.now.toLocaleDateString("pt-BR");
-  if(kind==="csv"||kind==="csvall"){
-    if(kind==="csv")return "municipio;iqar;classe;mp25_24h;dominante\n"+rows.map(r=>`${r.name};${r.iqar};${LV[r.lv].name};${r.pm25.toFixed(1)};${r.dom}`).join("\n");
-    return "estacao;tipo;municipio;mp25_1h;mp25_24h;iqar;online\n"+ST.map(s=>{const o=D.stations[s.id];return `${s.id};${s.t};${s.mun};${o.pm1h.toFixed(1)};${o.pm25.toFixed(1)};${o.iqar};${o.online}`}).join("\n");
-  }
-  const top=rows.slice(0,5).map(r=>`${r.name}: ${r.iqar} (${LV[r.lv].name})`).join("\n");
-  if(kind==="wa")return `*Qualidade do ar em MT · ${d}*\n\n${top}\n\n${ADV[rows[0].lv].geral}\n\nMapa e alertas: qar.mt.gov.br`;
-  if(kind==="radio")return `Boletim da qualidade do ar, ${d}. Em ${rows[0].name}, o ar está ${LV[rows[0].lv].name.toLowerCase()}, com índice ${rows[0].iqar}. Em Cuiabá, o índice é ${munState("Cuiabá").iqar}, qualidade ${LV[munState("Cuiabá").lv].name.toLowerCase()}. A recomendação é: ${ADV[rows[0].lv].geral} Para receber alertas, acesse qar ponto m t ponto gov ponto b r.`;
-  return `A Secretaria de Estado de Meio Ambiente (Sema-MT) e a UFMT divulgam o boletim de qualidade do ar de ${d}. ${rows.filter(r=>r.lv>=3).length} município(s) registram qualidade Ruim ou pior. Pior índice: ${rows[0].name} (${rows[0].iqar}). Dados completos em qar.mt.gov.br.`;
-}
-
-/* ---------- Comunidade ---------- */
-let POSTS=[
- {tp:"Fumaça",mun:"São Félix do Araguaia",who:"Marlene S.",t:"há 25 min",txt:"Fumaça forte vindo da direção da ilha do Bananal desde o fim da tarde. Cheiro de mato queimado dentro de casa.",n:23,v:"Verificado: 14 focos de calor a menos de 30 km e sensor da orla em N2 subindo."},
- {tp:"Queimada",mun:"Cuiabá",who:"Rafael T.",t:"há 1 h",txt:"Terreno baldio pegando fogo na Av. Fernando Corrêa, perto do Coxipó. Bombeiros já foram chamados.",n:11,v:"Encaminhado à Defesa Civil e ao Corpo de Bombeiros (193)."},
- {tp:"Odor",mun:"Várzea Grande",who:"Escola Est. Pres. Médici",t:"há 3 h",txt:"Cheiro forte de borracha queimada no período da manhã. Alunos reclamaram de ardência nos olhos.",n:8,v:"Em análise pela equipe de fiscalização."},
- {tp:"Fumaça",mun:"Poconé",who:"Pousada Rio Clarinho",t:"ontem",txt:"Depois da chuva de ontem o céu abriu. Primeira vez em duas semanas que dá para ver o horizonte.",n:41,v:"Confirmado: IQAr voltou a Moderada às 21h."}];
-const reacted=new Set();
-let FILT="todos";
-function renderFeed(){
-  $("#feed").innerHTML=POSTS.map((p,i)=>({p,i})).filter(({p})=>FILT==="todos"||p.tp===FILT).map(({p,i})=>`<article class="post"><header><span><b style="color:var(--ink)">${p.who}</b> · ${p.mun}</span><span>${p.t}</span></header><span class="tag">${p.tp}</span><p style="margin-top:6px">${p.txt.replace(/</g,"&lt;")}</p>${p.img?`<img src="${p.img}" alt="Foto enviada no relato">`:""}<footer><button type="button" class="react" data-i="${i}" aria-pressed="${reacted.has(i)}">Eu também sinto · ${p.n+(reacted.has(i)?1:0)}</button><span class="verify">${p.v}</span></footer></article>`).join("");
-  $$("#feed .react").forEach(b=>b.onclick=()=>{const i=+b.dataset.i;reacted.has(i)?reacted.delete(i):reacted.add(i);renderFeed()});
+function csvMedicoes(){
+  return "estacao;tipo;municipio;mp25_1h;mp25_24h;iqar;online\n"+ST.map(s=>{const o=D.stations[s.id];return `${s.id};${s.t};${s.mun};${o.pm1h==null?"":o.pm1h.toFixed(1)};${o.pm25==null?"":o.pm25.toFixed(1)};${o.iqar??""};${o.online}`}).join("\n");
 }
 
 /* ---------- Dados ---------- */
@@ -444,11 +366,14 @@ function renderStatic(){
 }
 
 /* ---------- Navegação e eventos ---------- */
-const VIEWS=["agora","mapa","alertas","boletins","comunidade","dados","rede","equipe"];
-function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"agora";$$(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));$$("nav.main a").forEach(a=>{if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});window.scrollTo(0,0)}
+const VIEWS=["agora","mapa","medicoes","boletins","alertas","comunidade","sema","dados","rede","equipe"];
+const HOOKS={dados:[],abrir:{},boot:[]};
+let VIEW=null;
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):"agora";VIEW=v;(HOOKS.abrir[v]||[]).forEach(f=>f());$$(".view").forEach(s=>s.classList.toggle("on",s.id==="v-"+v));$$("nav.main a").forEach(a=>{if(a.dataset.v===v)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});window.scrollTo(0,0)}
 function setMun(n){CUR=n;store.set("mun",n);renderHero();renderForecast();renderMaps();alertPreview();toast(`Mostrando ${n}`)}
+async function copiar(txt){try{await navigator.clipboard.writeText(txt);toast("Texto copiado")}catch(e){toast("Não foi possível copiar neste navegador")}}
 let tt;function toast(m){const t=$("#toast");t.textContent=m;t.style.display="block";clearTimeout(tt);tt=setTimeout(()=>t.style.display="none",2200)}
-function renderAll(){generate();if(SEL&&!D.stations[SEL])SEL=null;if(!MUNBY[CUR]||(!D.mun[CUR]&&D.idw[CUR].iqar==null))CUR="Cuiabá";renderStatic();renderHero();renderForecast();renderFire();renderRank();renderAlerts();renderMaps();renderPanel();renderBulletin();renderNet();alertPreview()}
+function renderAll(){generate();if(SEL&&!D.stations[SEL])SEL=null;if(!MUNBY[CUR]||(!D.mun[CUR]&&D.idw[CUR].iqar==null))CUR="Cuiabá";renderStatic();renderHero();renderForecast();renderFire();renderRank();renderAlerts();renderMaps();renderPanel();renderNet();alertPreview();HOOKS.dados.forEach(f=>f())}
 function bind(){
   const setScn=v=>{SCN=v;store.set("scn",v);$("#sc-hoje").setAttribute("aria-pressed",v==="hoje");$("#sc-fogo").setAttribute("aria-pressed",v==="fogo");renderAll()};
   $("#sc-hoje").onclick=()=>setScn("hoje");$("#sc-fogo").onclick=()=>setScn("fogo");
@@ -462,23 +387,19 @@ function bind(){
   $("#f-alert").onsubmit=e=>{e.preventDefault();const muns=[...$("#a-mun").selectedOptions].map(o=>o.value);const ch=[...$$("#a-ch input:checked")].map(i=>i.value);const ok=$("#a-ok");
     if(!ch.length){ok.style.display="block";ok.textContent="Escolha pelo menos um canal.";return}
     ok.style.display="block";ok.innerHTML=`<b>Alerta simulado.</b> ${muns.join(", ")||CUR} · ${ch.join(", ")} · a partir de ${$("#a-lvl").selectedOptions[0].text}. Neste protótipo nada é enviado; em produção, chega uma mensagem de confirmação.`};
-  $$("[data-copy]").forEach(b=>b.onclick=async()=>{const txt=bulletinText(b.dataset.copy);try{await navigator.clipboard.writeText(txt);toast("Texto copiado")}catch(e){toast("Não foi possível copiar neste navegador")}});
-  $$("#v-comunidade .seg button").forEach(b=>b.onclick=()=>{FILT=b.dataset.f;$$("#v-comunidade .seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderFeed()});
-  $("#f-rep").onsubmit=e=>{e.preventDefault();const txt=$("#r-txt").value.trim();if(!txt){toast("Descreva o que está vendo");$("#r-txt").focus();return}
-    const tp=document.querySelector('input[name="tp"]:checked').value;const mun=$("#r-mun").value;const f=$("#r-img").files[0];
-    const add=img=>{POSTS.unshift({tp,mun,who:"Você",t:"agora",txt,n:0,img,v:"Em análise. Vamos cruzar com sensores e satélite em até 30 minutos."});FILT="todos";$$("#v-comunidade .seg button").forEach(x=>x.setAttribute("aria-pressed",x.dataset.f==="todos"));renderFeed();$("#f-rep").reset();toast("Relato publicado neste protótipo")};
-    if(f){const fr=new FileReader();fr.onload=()=>add(fr.result);fr.readAsDataURL(f)}else add(null)};
+  $("#copy-csvall").onclick=()=>copiar(csvMedicoes());
   $("#adopt").onclick=e=>{e.preventDefault();toast("Em produção, abre o formulário de comodato")};
   window.addEventListener("hashchange",route);
 }
 /* ---------- Inicialização, acesso e modos ---------- */
 let BOOTED=false;
-function boot(){if(BOOTED)return;BOOTED=true;fillSelects();renderCalib();bind();renderFeed();route()}
+function boot(){if(BOOTED)return;BOOTED=true;fillSelects();renderCalib();bind();HOOKS.boot.forEach(f=>f())}
+let ROUTED=false;function primeiraRota(){if(!ROUTED){ROUTED=true;route()}}
 function banner(kind,snap){
   const seg=$("#bn-seg"), t=$("#bn-t"), s=$("#bn-s");
   if(kind==="real"){
     const on=snap.estacoes.filter(e=>e.online).length; const hr=new Date(snap.atualizado).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
-    t.textContent="Ambiente de desenvolvimento · dados reais."; s.textContent=`${on} de ${snap.estacoes.length} equipamentos com dados, atualizado em ${hr}. Previsão, focos de calor, alertas por mensagem e comunidade ainda são demonstração.`; seg.hidden=true;
+    t.textContent="Ambiente de desenvolvimento · dados reais."; s.textContent=`${on} de ${snap.estacoes.length} equipamentos com dados, atualizado em ${hr}. Previsão, focos de calor e alertas por mensagem ainda são demonstração.`; seg.hidden=true;
   }else if(kind==="vazio"){
     t.textContent="Ambiente de desenvolvimento · ainda sem dados reais."; s.textContent="O coletor ainda não publicou dados válidos no Firestore. Enquanto isso, valores de demonstração:"; seg.hidden=false;
   }else{
@@ -492,11 +413,18 @@ function lockScreen(state,msg){
   if(state==="form")setTimeout(()=>$("#lg-email").focus(),50);
 }
 function unlockScreen(email){document.body.classList.remove("locked");$("#login").hidden=true;$("#user").textContent=email||"";$("#user").hidden=!email;$("#logout").hidden=!email}
+// Contexto para os módulos de medições, boletins e conversa
+export const P={
+  get D(){return D}, get ST(){return ST}, get CUR(){return CUR}, get REAL(){return MODE==="real"}, get VIEW(){return VIEW},
+  munState, setMun, toast, copiar, lineChart, MUN, MUNBY, REGION, ADV, TYPE, store,
+  aoAtualizar(f){HOOKS.dados.push(f)}, aoAbrir(v,f){(HOOKS.abrir[v]=HOOKS.abrir[v]||[]).push(f)}, aoIniciar(f){HOOKS.boot.push(f)}
+};
 export const QAR={
   auth:null, // preenchido pelo módulo do Firebase: {login, reset, logout}
-  local(){MODE="demo";REAL=null;boot();unlockScreen(null);banner("local");renderAll()},
+  api:null,  // dados do Firestore (ou de demonstração): medições, boletins, comentários, perguntas
+  local(){MODE="demo";REAL=null;boot();unlockScreen(null);banner("local");renderAll();primeiraRota()},
   setData(snap){boot();const ok=!!snap&&(snap.estacoes||[]).some(e=>e.online&&e.medias&&e.medias["MP2,5"]!=null&&MUNBY[e.municipio]&&e.lat!=null);
-    MODE=ok?"real":"demo";REAL=ok?snap:null;banner(ok?"real":"vazio",snap);renderAll()},
+    MODE=ok?"real":"demo";REAL=ok?snap:null;banner(ok?"real":"vazio",snap);renderAll();primeiraRota()},
   lock:lockScreen, unlock:unlockScreen
 };
 $("#lg-form").addEventListener("submit",async e=>{e.preventDefault();const em=$("#lg-email").value.trim(),pw=$("#lg-pass").value;if(!em||!pw){$("#lg-msg").textContent="Preencha e-mail e senha.";return}

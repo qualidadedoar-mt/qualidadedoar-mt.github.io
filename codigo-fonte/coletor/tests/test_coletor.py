@@ -80,3 +80,14 @@ def test_campos_economicos(monkeypatch):
     todas = {s["indice"]: (-15.6, -56.1) for s in cfg["purpleair"]["sensores"]}
     coletar.ler_purpleair(cfg, "chave", None, todas)
     assert pedidos[-1] == coletar.CAMPOS_MEDIDA
+
+
+def test_pontos_medicoes():
+    # 2026-11-30 23:57 em Cuiabá (UTC-4) = 2026-12-01 03:57 UTC
+    t = 1796097420
+    leit = [{"id": "pa-x", "t": t, "valores": {"MP2,5": 12.3}},
+            {"id": "thermo", "t": t + 300, "valores": {"MP10": 30.0, "O3": 50.0, "TVOC": 1}},
+            {"id": "pa-y", "t": t, "valores": {}}]
+    p = coletar.pontos_medicoes(leit)
+    assert p == {"2026-11-30": {"pa-x": {"pm25": {"2350": 12.3}}},
+                 "2026-12-01": {"thermo": {"pm10": {"0000": 30.0}, "o3": {"0000": 50.0}}}}

@@ -33,6 +33,8 @@ PERIODO_H = {"MP2,5": 24, "MP10": 24, "SO2": 24, "O3": 8, "CO": 8, "NO2": 1}
 # enquanto algum sensor da lista ainda não tem coordenada conhecida.
 CAMPOS_MEDIDA = ["last_seen", "humidity", "pm2.5_cf_1_a", "pm2.5_cf_1_b"]
 CAMPOS_POSICAO = ["latitude", "longitude"]
+# Códigos curtos usados como chave nos documentos medicoes/AAAA-MM-DD
+COD = {"MP2,5": "pm25", "MP10": "pm10", "O3": "o3", "NO2": "no2", "SO2": "so2", "CO": "co"}
 
 
 class ErroPurpleAir(RuntimeError):
@@ -238,6 +240,25 @@ def _resumo(r: dict, serie: dict, agora: int, intervalo_min: int) -> dict:
     }
 
 
+def pontos_medicoes(leituras: list[dict]) -> dict:
+    """Agrupa as leituras por dia local: {dia: {estacao: {cod: {HHMM: valor}}}}.
+
+    A chave HHMM é o horário da própria leitura (arredondado para baixo em 10 min),
+    então uma leitura repetida em duas coletas cai no mesmo lugar.
+    """
+    out: dict = {}
+    for r in leituras:
+        if not r.get("valores") or not r.get("t"):
+            continue
+        dt = datetime.fromtimestamp(r["t"], TZ_MT)
+        hhmm = f"{dt.hour:02d}{dt.minute // 10 * 10:02d}"
+        est = out.setdefault(dt.strftime("%Y-%m-%d"), {}).setdefault(r["id"], {})
+        for pol, v in r["valores"].items():
+            if v is not None and pol in COD:
+                est.setdefault(COD[pol], {})[hhmm] = v
+    return out
+
+
 # ---------------------------------------------------------------- Firestore
 def abrir_firestore():
     conteudo = os.environ.get("FIREBASE_SERVICE_ACCOUNT")
@@ -295,12 +316,10 @@ def main() -> int:
         return 0
 
     db.collection("portal").document("estado").set(estado)
-    # histórico diário: um documento por dia, MP2,5 de cada estação por horário
-    dia = datetime.fromtimestamp(agora, TZ_MT)
-    hist = {e["id"]: {dia.strftime("%H%M"): e["ultimo_valor"].get("MP2,5")}
-            for e in estado["estacoes"] if e["online"] and "MP2,5" in e["ultimo_valor"]}
-    if hist:
-        db.collection("historico").document(dia.strftime("%Y-%m-%d")).set(hist, merge=True)
+    # medições do dia: um documento por dia, todos os poluentes de cada estação por horário
+    # (substitui historico/, que guardava só o MP2,5; o boletim ainda lê os dias antigos de lá)
+    for dia, dados in pontos_medicoes(leituras).items():
+        db.collection("medicoes").document(dia).set(dados, merge=True)
     print(f"Publicado: {len(estado['estacoes'])} estações, {sum(e['online'] for e in estado['estacoes'])} online")
     return 1 if erro_pa else 0  # falha visível no Actions, mas as estações locais já foram publicadas
 

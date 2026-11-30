@@ -37,9 +37,11 @@
     <nav class="main" aria-label="Seções">
       <a href="#agora" data-v="agora" title="Agora" aria-label="Agora"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Agora</span></a>
       <a href="#mapa" data-v="mapa" title="Mapa" aria-label="Mapa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/></svg><span>Mapa</span></a>
-      <a href="#alertas" data-v="alertas" title="Alertas" aria-label="Alertas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg><span>Alertas</span></a>
+      <a href="#medicoes" data-v="medicoes" title="Medições" aria-label="Medições"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M6 16v-5M10 16V8M14 16v-3M18 16V5"/></svg><span>Medições</span></a>
       <a href="#boletins" data-v="boletins" title="Boletins" aria-label="Boletins"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h7M9 17h7"/></svg><span>Boletins</span></a>
+      <a href="#alertas" data-v="alertas" title="Alertas" aria-label="Alertas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10 21h4"/></svg><span>Alertas</span></a>
       <a href="#comunidade" data-v="comunidade" title="Comunidade" aria-label="Comunidade"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Comunidade</span></a>
+      <a href="#sema" data-v="sema" title="Pergunte à Sema" aria-label="Pergunte à Sema"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17h.01"/></svg><span>Pergunte à Sema</span><b class="small" id="sm-pend" style="color:var(--n3)"></b></a>
       <a href="#dados" data-v="dados" title="Dados" aria-label="Dados"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Dados</span></a>
       <a href="#rede" data-v="rede" title="A rede" aria-label="A rede"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M8 8a5 5 0 0 0 0 8M16 8a5 5 0 0 1 0 8"/></svg><span>A rede</span></a>
       <a href="#equipe" data-v="equipe" id="nav-equipe" title="Equipe" aria-label="Equipe" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.8-3.6 3.4-5.5 6.5-5.5s5.7 1.9 6.5 5.5M16 4.8a3.3 3.3 0 0 1 0 6.4M18.5 14.8c1.6.8 2.6 2.6 3 5.2"/></svg><span>Equipe</span><b class="small" id="eq-pend" style="color:var(--n3)"></b></a>
@@ -120,6 +122,32 @@
   </div>
 </section>
 
+<!-- MEDIÇÕES -->
+<section class="view" id="v-medicoes" aria-labelledby="t-med">
+  <div class="pagehead"><div><span class="eyebrow">Medições diárias</span><h1 id="t-med">Médias horárias, médias móveis e a média de 24 horas</h1><p>Escolha o município, o equipamento e o dia. O índice do dia usa a média de 24 h para MP2,5, MP10 e SO2, a maior média móvel de 8 h para O3 e CO e a maior média horária para NO2. O poluente com maior índice define o IQAr.</p></div></div>
+  <div class="card toolbar no-print">
+    <div class="field"><label for="md-mun">Município</label><select id="md-mun"></select></div>
+    <div class="field"><label for="md-est">Equipamento</label><select id="md-est"></select></div>
+    <div class="field"><label for="md-dia">Dia</label><div class="datas"><button class="btn" type="button" id="md-ant" aria-label="Dia anterior">‹</button><input id="md-dia" type="date"><button class="btn" type="button" id="md-prox" aria-label="Dia seguinte">›</button><button class="btn" type="button" id="md-hoje">Hoje</button></div></div>
+  </div>
+  <div class="grid" id="md-corpo" style="margin-top:18px">
+    <div class="card c4" id="md-resumo"><p class="muted">Carregando…</p></div>
+    <div class="card c8">
+      <div class="head"><div><h3 id="md-titulo">–</h3><span class="small muted" id="md-sub"></span></div><div class="seg" id="md-pol" role="group" aria-label="Poluente"></div></div>
+      <div class="facts" id="md-fatos" style="margin:0 0 12px"></div>
+      <div id="md-graf"></div>
+    </div>
+    <div class="card c7">
+      <div class="head"><h3>Hora a hora</h3><button class="btn" type="button" id="md-csv">Baixar CSV</button></div>
+      <div class="tblwrap tbl-alta"><table id="md-tab"></table></div>
+    </div>
+    <div class="card c5">
+      <div class="head"><h3 id="md-mes-t">Valores diários do mês</h3></div>
+      <div id="md-mes"></div>
+    </div>
+  </div>
+</section>
+
 <!-- ALERTAS -->
 <section class="view" id="v-alertas" aria-labelledby="t-alertas">
   <div class="pagehead"><div><span class="eyebrow">Alertas</span><h1 id="t-alertas">Avisos no seu celular antes de o ar piorar</h1><p>Escolha os municípios, o canal e o nível que dispara o aviso. O alerta chega quando a previsão indica piora e quando a medição confirma, com a recomendação para o seu perfil.</p></div></div>
@@ -175,63 +203,94 @@
 
 <!-- BOLETINS -->
 <section class="view" id="v-boletins" aria-labelledby="t-bol">
-  <div class="pagehead"><div><span class="eyebrow">Boletins</span><h1 id="t-bol">Boletim diário da qualidade do ar</h1><p>Gerado automaticamente às 10h a partir das médias de 24 horas, revisado pela equipe técnica e publicado em vários formatos para imprensa, rádio, escolas e redes sociais.</p></div></div>
-  <div class="grid">
+  <div class="pagehead"><div><span class="eyebrow">Boletins</span><h1 id="t-bol">Boletim diário da qualidade do ar</h1><p>Fechado automaticamente depois da meia-noite com o índice de cada município no dia anterior. O calendário guarda todos os boletins; o de hoje aparece como parcial, com as horas já medidas.</p></div></div>
+  <div class="card toolbar no-print">
+    <div class="field"><label for="bl-dia">Dia do boletim</label><div class="datas"><button class="btn" type="button" id="bl-ant" aria-label="Dia anterior">‹</button><input id="bl-dia" type="date"><button class="btn" type="button" id="bl-prox" aria-label="Dia seguinte">›</button><button class="btn" type="button" id="bl-hoje">Hoje (parcial)</button></div></div>
+    <button class="btn" type="button" id="bl-print" style="margin-left:auto;align-self:end"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z"/></svg>Imprimir ou salvar PDF</button>
+  </div>
+  <div class="grid" style="margin-top:18px">
     <article class="card c8 bul" id="bulletin"></article>
-    <div class="c4" style="display:flex;flex-direction:column;gap:18px">
+    <div class="c4 no-print" style="display:flex;flex-direction:column;gap:18px">
+      <div class="card">
+        <div class="head" style="margin-bottom:8px"><h3>Calendário</h3><div class="datas"><button class="btn" type="button" id="cal-ant" aria-label="Mês anterior">‹</button><b id="cal-t" style="min-width:9em;text-align:center"></b><button class="btn" type="button" id="cal-prox" aria-label="Mês seguinte">›</button></div></div>
+        <div class="field" style="margin-bottom:8px"><label for="cal-por">Cor de cada dia</label><select id="cal-por"></select></div>
+        <div class="cal" id="cal"></div>
+        <p class="small" id="cal-sum" style="margin-top:8px"></p>
+        <div class="legend" style="margin-top:6px"><span><i class="dot" style="background:var(--n1)"></i>Boa</span><span><i class="dot" style="background:var(--n2)"></i>Moderada</span><span><i class="dot" style="background:var(--n3)"></i>Ruim</span><span><i class="dot" style="background:var(--n4)"></i>Muito ruim</span><span><i class="dot" style="background:var(--n5)"></i>Péssima</span></div>
+      </div>
       <div class="card"><h3>Este boletim em outros formatos</h3>
         <div class="formats">
-          <button class="btn" type="button" data-copy="wa">Texto para WhatsApp</button>
-          <button class="btn" type="button" data-copy="radio">Roteiro para rádio</button>
-          <button class="btn" type="button" data-copy="press">Nota à imprensa</button>
-          <button class="btn" type="button" data-copy="csv">Tabela em CSV</button>
+          <button class="btn" type="button" data-bl="wa">Texto para WhatsApp</button>
+          <button class="btn" type="button" data-bl="radio">Roteiro para rádio</button>
+          <button class="btn" type="button" data-bl="press">Nota à imprensa</button>
+          <button class="btn" type="button" data-bl="csv">Tabela em CSV</button>
         </div>
-        <p class="small muted" style="margin-top:8px">Cada botão copia o texto para a área de transferência. No portal em produção, também PDF assinado e áudio.</p>
+        <p class="small muted" style="margin-top:8px">Cada botão copia o texto para a área de transferência.</p>
       </div>
       <div class="card"><h3>Card para redes sociais</h3><div id="social"></div></div>
-      <div class="card"><h3>Arquivo</h3><ul class="archive" id="archive"></ul></div>
+    </div>
+    <div class="card c12 no-print">
+      <div class="head"><div><h2>Dias com qualidade do ar inadequada</h2><span class="small muted" id="inad-sub"></span></div><div class="field" style="margin:0"><label for="inad-per" class="sr">Período</label><select id="inad-per"></select></div></div>
+      <div id="inad"></div>
     </div>
   </div>
 </section>
 
 <!-- COMUNIDADE -->
 <section class="view" id="v-comunidade" aria-labelledby="t-com">
-  <div class="pagehead"><div><span class="eyebrow">Comunidade</span><h1 id="t-com">Quem respira, também informa</h1><p><b>Demonstração:</b> os relatos ficam só neste navegador por enquanto. Relatos de fumaça, queimadas e odores ajudam a equipe a confirmar episódios e a direcionar a fiscalização. Cada relato é cruzado com sensores e focos de satélite antes de ganhar o selo de verificado.</p></div></div>
+  <div class="pagehead"><div><span class="eyebrow">Comunidade</span><h1 id="t-com">Como está o ar na sua região?</h1><p>Conte o que você vê e sente: fumaça, poeira, cheiro de queimado ou ar limpo depois da chuva. Os relatos ficam ao lado da medição do município e ajudam a equipe da Sema a confirmar episódios e direcionar a fiscalização.</p></div></div>
   <div class="grid">
     <div class="card c7">
-      <div class="head"><h2>Relatos recentes</h2><div class="seg" role="group" aria-label="Filtrar relatos"><button type="button" data-f="todos" aria-pressed="true">Todos</button><button type="button" data-f="Fumaça" aria-pressed="false">Fumaça</button><button type="button" data-f="Queimada" aria-pressed="false">Queimada</button><button type="button" data-f="Odor" aria-pressed="false">Odor</button></div></div>
+      <div class="head"><div><h2>Comentários</h2><span class="small muted" id="feed-sub"></span></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center"><div class="seg" id="feed-filtro" role="group" aria-label="Filtrar por município"><button type="button" data-f="todos" aria-pressed="true">Todo o estado</button><button type="button" data-f="meu" aria-pressed="false">Meu município</button></div>
+        <label class="sr" for="feed-perc">Tipo</label><select id="feed-perc" class="sel-mini"><option value="todas">Todos os tipos</option><option value="fumaca">Fumaça</option><option value="queimada">Queimada</option><option value="poeira">Poeira</option><option value="odor">Odor forte</option><option value="boa">Ar limpo</option><option value="outro">Outro</option></select></div></div>
       <div class="feed" id="feed"></div>
     </div>
     <div class="c5" style="display:flex;flex-direction:column;gap:18px">
       <div class="card">
-        <h3>Enviar relato</h3>
-        <form id="f-rep">
-          <fieldset class="field"><legend>O que você está vendo?</legend><div class="opts">
-            <label class="opt"><input type="radio" name="tp" value="Fumaça" checked><span>Fumaça</span></label>
-            <label class="opt"><input type="radio" name="tp" value="Queimada"><span>Fogo ou queimada</span></label>
-            <label class="opt"><input type="radio" name="tp" value="Odor"><span>Odor forte</span></label>
-            <label class="opt"><input type="radio" name="tp" value="Poeira"><span>Poeira</span></label>
+        <h3>Comente</h3>
+        <form id="f-com">
+          <div class="row"><div class="field"><label for="c-nome">Como quer aparecer</label><input id="c-nome" type="text" maxlength="40" placeholder="Ex.: Ana, Escola Estadual X"></div>
+          <div class="field"><label for="c-mun">Município</label><select id="c-mun"></select></div></div>
+          <div class="field" id="com-resumo" style="background:var(--bg);border-radius:10px;padding:10px 12px"></div>
+          <fieldset class="field"><legend>Como está o ar?</legend><div class="opts">
+            <label class="opt"><input type="radio" name="perc" value="boa"><span>Ar limpo</span></label>
+            <label class="opt"><input type="radio" name="perc" value="fumaca" checked><span>Fumaça</span></label>
+            <label class="opt"><input type="radio" name="perc" value="queimada"><span>Fogo ou queimada</span></label>
+            <label class="opt"><input type="radio" name="perc" value="poeira"><span>Poeira</span></label>
+            <label class="opt"><input type="radio" name="perc" value="odor"><span>Odor forte</span></label>
+            <label class="opt"><input type="radio" name="perc" value="outro"><span>Outro</span></label>
           </div></fieldset>
-          <div class="field"><label for="r-mun">Município</label><select id="r-mun"></select></div>
-          <div class="field"><label for="r-txt">Descreva (bairro, intensidade, desde quando)</label><textarea id="r-txt" rows="3" placeholder="Ex.: fumaça densa no bairro Pedra 90 desde as 17h, cheiro de mato queimado"></textarea></div>
-          <div class="field"><label for="r-img">Foto (opcional)</label><input id="r-img" type="file" accept="image/*"></div>
-          <button class="btn pri" type="submit">Publicar relato</button>
+          <div class="field"><label for="c-txt">Conte o que está vendo (bairro, intensidade, desde quando)</label><textarea id="c-txt" rows="3" maxlength="500" placeholder="Ex.: fumaça densa no bairro Pedra 90 desde as 17h, cheiro de mato queimado"></textarea></div>
+          <button class="btn pri" type="submit">Publicar comentário</button>
+          <p class="small muted" style="margin-top:8px">Seu comentário aparece com o nome que você escolher. Para emergências, ligue 193 (Bombeiros) ou 199 (Defesa Civil).</p>
         </form>
-      </div>
-      <div class="card qa">
-        <h3>Pergunte a um cientista</h3>
-        <p class="small muted">Respostas da equipe do Programa de Pós-Graduação em Física Ambiental da UFMT.</p>
-        <details open><summary>Máscara de pano protege da fumaça?</summary><p>Pouco. As partículas finas da fumaça (MP2,5) passam pelo tecido. Em episódios ruins, uma PFF2 bem ajustada filtra a maior parte delas.</p></details>
-        <details><summary>Por que o ar fica pior de madrugada?</summary><p>À noite o solo esfria e forma uma camada de inversão térmica perto da superfície. A fumaça fica presa nessa camada até o sol aquecer o ar pela manhã.</p></details>
-        <details><summary>O sensor do meu bairro mostra valor diferente da estação oficial. Qual vale?</summary><p>A estação de referência é a medida oficial. Os sensores de baixo custo são corrigidos com base nela e mostram variações locais. Diferenças de até 5 µg/m³ são esperadas.</p></details>
-        <details><summary>Ar-condicionado ajuda?</summary><p>Ajuda se estiver no modo recirculação e com filtro limpo. Um purificador com filtro HEPA no quarto é a medida mais eficaz dentro de casa.</p></details>
       </div>
       <div class="card">
         <h3>Adote um sensor</h3>
         <p class="small">Escolas, unidades de saúde e associações de bairro podem receber um sensor PurpleAir em comodato. Basta Wi-Fi e uma tomada na área externa.</p>
-        <div class="stats" style="margin:12px 0"><div class="stat"><b class="num">38</b><span class="small muted">pedidos na fila</span></div><div class="stat"><b class="num">12</b><span class="small muted">escolas parceiras</span></div></div>
-        <a class="btn" href="#comunidade" id="adopt">Quero hospedar um sensor</a>
+        <a class="btn" href="#comunidade" id="adopt" style="margin-top:12px">Quero hospedar um sensor</a>
       </div>
+    </div>
+  </div>
+</section>
+
+<!-- PERGUNTE À SEMA -->
+<section class="view" id="v-sema" aria-labelledby="t-sema">
+  <div class="pagehead"><div><span class="eyebrow">Pergunte à Sema</span><h1 id="t-sema">Converse com a equipe técnica</h1><p>Mande sua dúvida sobre a qualidade do ar, o índice, os sensores, queimadas ou cuidados com a saúde. A equipe da Secretaria de Estado de Meio Ambiente responde aqui mesmo.</p></div></div>
+  <div class="grid">
+    <div class="card c4">
+      <div class="head"><h3>Conversas</h3><button class="btn pri" type="button" id="sm-nova">Nova pergunta</button></div>
+      <div class="seg" id="sm-abas" role="group" aria-label="Lista" style="margin-bottom:10px"></div>
+      <div class="sm-lista" id="sm-lista"></div>
+    </div>
+    <div class="card c8" id="sm-conversa"></div>
+    <div class="card c12 qa">
+      <h3>Respostas rápidas</h3>
+      <details><summary>Máscara de pano protege da fumaça?</summary><p>Pouco. As partículas finas da fumaça (MP2,5) passam pelo tecido. Em episódios ruins, uma PFF2 bem ajustada filtra a maior parte delas.</p></details>
+      <details><summary>Por que o ar fica pior de madrugada?</summary><p>À noite o solo esfria e forma uma camada de inversão térmica perto da superfície. A fumaça fica presa nessa camada até o sol aquecer o ar pela manhã.</p></details>
+      <details><summary>O sensor do meu bairro mostra valor diferente da estação oficial. Qual vale?</summary><p>A estação de referência é a medida oficial. Os sensores de baixo custo são corrigidos com base nela e mostram variações locais. Diferenças de até 5 µg/m³ são esperadas.</p></details>
+      <details><summary>O que é um dia com qualidade do ar inadequada?</summary><p>É o dia em que o índice ficou nas faixas Ruim, Muito ruim ou Péssima (IQAr acima de 80), ou seja, acima do padrão de qualidade do ar em vigor. A página Boletins conta esses dias por município.</p></details>
     </div>
   </div>
 </section>
@@ -270,7 +329,7 @@
 GET /v1/medicoes?estacao=thermo-ufmt&inicio=2026-11-01&formato=csv
 GET /v1/previsao?municipio=5107909&horas=72
 GET /v1/alertas?ativos=true</pre>
-      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" type="button" data-copy="csvall">Copiar medições de hoje (CSV)</button></div>
+      <div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn" type="button" id="copy-csvall">Copiar situação atual das estações (CSV)</button></div>
     </div>
     <div class="card c12">
       <div class="head"><h3>Saúde da rede</h3><span class="small muted" id="net-sum"></span></div>
@@ -310,7 +369,7 @@ GET /v1/alertas?ativos=true</pre>
 
 <!-- EQUIPE (só administrador) -->
 <section class="view" id="v-equipe" aria-labelledby="t-eq">
-  <div class="pagehead"><div><span class="eyebrow">Administração</span><h1 id="t-eq">Equipe com acesso</h1><p>As contas são criadas por você no console do Firebase (Authentication, aba Usuários). Na primeira vez que a pessoa entra, ela aparece aqui como pendente. Clique em Ativar para liberar o portal.</p></div></div>
+  <div class="pagehead"><div><span class="eyebrow">Administração</span><h1 id="t-eq">Equipe com acesso</h1><p>As contas são criadas por você no console do Firebase (Authentication, aba Usuários). Na primeira vez que a pessoa entra, ela aparece aqui como pendente. Clique em Ativar para liberar o portal. Quem for <b>Equipe Sema</b> responde as perguntas, revisa os boletins e pode apagar comentários impróprios; o administrador também gerencia as contas.</p></div></div>
   <div class="card"><div class="tblwrap"><table id="eq-tbl"><tbody><tr><td class="muted">Carregando…</td></tr></tbody></table></div></div>
 </section>
 </main>

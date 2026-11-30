@@ -265,3 +265,86 @@ body.locked>header,body.locked>.demo,body.locked>main,body.locked>footer{display
 #user{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 [hidden]{display:none!important}
 @media (max-width:1100px){#user{display:none!important}}
+
+/* ---------- composição do índice ---------- */
+.compo{display:flex;flex-direction:column;gap:5px;margin:12px 0 4px;max-width:420px}
+.compo-l{display:grid;grid-template-columns:52px 1fr 34px 62px;gap:8px;align-items:center;font-size:.85rem;color:var(--muted)}
+.compo-l .bar{width:100%;height:8px}
+.compo-l b{text-align:right;color:var(--ink)}
+.compo-l em{font-style:normal;font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--ink)}
+.compo-l.dom span{color:var(--ink);font-weight:700}
+.big{font:700 2.6rem/1 var(--display)}
+.mini{display:inline-block;font-size:.75rem;font-weight:600;padding:1px 7px;border-radius:6px;background:var(--bg);border-left:4px solid var(--lvl);white-space:nowrap;margin:1px 0}
+.ln{display:inline-block;width:18px;height:0;border-top:2.2px solid var(--ink)}
+.ln.tr{border-top:1.6px dashed var(--accent)}
+
+/* ---------- barras de ferramentas (dia, município) ---------- */
+.toolbar{display:flex;gap:14px;flex-wrap:wrap;align-items:end;padding:14px 18px}
+.toolbar .field{margin:0}
+.toolbar select{min-width:200px}
+.datas{display:flex;gap:6px;align-items:center}
+.datas .btn{padding:8px 12px}
+.datas input[type=date]{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.tbl-alta{max-height:430px;overflow-y:auto}
+.tbl-alta thead th{position:sticky;top:0;background:var(--surface)}
+.sel-mini{padding:5px 8px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font-size:.82rem}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- calendário e dias inadequados ---------- */
+.cal{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cal-h{font-size:.72rem;color:var(--muted);text-align:center;font-weight:600}
+.cal-d{aspect-ratio:1/1;border:1px solid var(--line);border-radius:8px;background:var(--bg);cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0;line-height:1.05;font-size:.85rem;font-weight:600}
+.cal-d small{font-size:.66rem;font-weight:500;opacity:.9}
+.cal-d.l2{color:#3A2E00!important}
+.cal-d:disabled{opacity:.35;cursor:default}
+.cal-d.hoje{border:2px dashed var(--accent)}
+.cal-d.sel{outline:3px solid var(--ink);outline-offset:1px}
+.cal-d:not(:disabled):hover{filter:brightness(1.06)}
+.dist{display:flex;height:12px;border-radius:6px;overflow:hidden;background:var(--line);min-width:140px}
+.dist i{display:block;height:100%}
+.obs{margin-top:14px;padding:12px 14px;border-left:4px solid var(--accent);background:var(--accent-soft);border-radius:0 10px 10px 0}
+
+/* ---------- Pergunte à Sema ---------- */
+.sm-lista{display:flex;flex-direction:column;gap:6px;max-height:560px;overflow-y:auto}
+.sm-item{display:flex;flex-direction:column;gap:3px;text-align:left;border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:9px 11px;cursor:pointer}
+.sm-item:hover{border-color:var(--accent)}
+.sm-item.sel{border-color:var(--accent);background:var(--accent-soft)}
+.sm-eq{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:var(--bg);border-radius:10px;padding:8px 12px;margin-bottom:10px}
+.sm-eq label{display:flex;gap:6px;align-items:center;cursor:pointer}
+.msgs{display:flex;flex-direction:column;gap:10px;max-height:460px;overflow-y:auto;padding:4px 2px}
+.msg{max-width:82%;background:var(--bg);border:1px solid var(--line);border-radius:12px 12px 12px 4px;padding:8px 12px}
+.msg p{margin-top:3px;white-space:pre-line}
+.msg.eq{align-self:flex-end;background:var(--accent-soft);border-color:var(--accent);border-radius:12px 12px 4px 12px}
+.sm-resp{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:end;margin-top:12px}
+.sm-resp textarea{padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg);resize:vertical}
+.tag.eq{background:var(--accent);color:var(--accent-ink)}
+.react:disabled{opacity:.6;cursor:default}
+
+@media (max-width:720px){
+  nav.main{justify-content:flex-start;overflow-x:auto;scrollbar-width:none}
+  nav.main::-webkit-scrollbar{display:none}
+  nav.main a{flex:none;min-width:62px}
+  .toolbar select{min-width:0;width:100%}
+  .toolbar .field{flex:1 1 100%}
+  .compo-l{grid-template-columns:48px 1fr 30px 56px}
+  .sm-resp{grid-template-columns:1fr}
+  .msg{max-width:92%}
+}
+
+/* ---------- impressão do boletim ---------- */
+@media print{
+  body{background:#fff}
+  header.top,.demo,footer.site,.toast,.no-print,nav.main,.pagehead{display:none!important}
+  main{padding:0;max-width:none}
+  .view:not(.on){display:none!important}
+  .grid{display:block}
+  .card{box-shadow:none;border:0;padding:0}
+  .bul{max-width:none}
+  .pill,.mini,.regions div{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+.row>.field{min-width:0}
+.row select{width:100%}
+.chart text.rot{paint-order:stroke;stroke:var(--surface);stroke-width:3px}
+.datas{flex-wrap:wrap}
+@media (max-width:720px){#bl-print{margin-left:0!important}}
