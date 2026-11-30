@@ -1,0 +1,41 @@
+name: Boletim diário
+
+# Fecha o dia anterior (00h às 24h de Cuiabá): médias de 24 h, médias móveis, IQAr do dia
+# e poluente determinante por estação e município -> boletins/ e boletins_mes/ no Firestore.
+# Também preenche dias que tenham ficado sem boletim (até 40 dias para trás).
+on:
+  schedule:
+    - cron: '17 4 * * *'    # 00h17 em Cuiabá
+    - cron: '47 10 * * *'   # 06h47, repescagem se a primeira atrasar ou falhar
+  workflow_dispatch:
+    inputs:
+      dia:
+        description: 'Dia a recalcular (AAAA-MM-DD). Vazio = dias pendentes'
+        required: false
+
+concurrency:
+  group: boletim
+  cancel-in-progress: false
+
+jobs:
+  boletim:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: codigo-fonte/coletor/requirements.txt
+      - run: pip install -r codigo-fonte/coletor/requirements.txt
+      - name: Calcular e publicar o boletim
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          DIA: ${{ github.event.inputs.dia }}
+        run: |
+          if [ -n "$DIA" ]; then
+            python codigo-fonte/coletor/boletim.py --dia "$DIA"
+          else
+            python codigo-fonte/coletor/boletim.py
+          fi
