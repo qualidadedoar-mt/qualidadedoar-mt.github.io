@@ -91,3 +91,51 @@ def test_pontos_medicoes():
     p = coletar.pontos_medicoes(leit)
     assert p == {"2026-11-30": {"pa-x": {"pm25": {"2350": 12.3}}},
                  "2026-12-01": {"thermo": {"pm10": {"0000": 30.0}, "o3": {"0000": 50.0}}}}
+
+
+class _Resp:
+    def __init__(self, dados, status=200):
+        self.status_code, self._d = status, dados
+    def json(self):
+        return self._d
+
+
+def test_historico_preenche_e_avanca_cursor():
+    cfg = {"purpleair": {"sensores": [{"indice": 1, "id": "pa-a"}, {"indice": 2, "id": "pa-b"}]}}
+    agora = 1_796_000_000
+    pedidos = []
+
+    def get(url, params, headers, timeout):
+        pedidos.append((url, params["start_timestamp"], params["end_timestamp"]))
+        ini = params["start_timestamp"] // 600 * 600 + 600
+        linhas = [[t, 20.0, 21.0, 50] for t in range(ini, params["end_timestamp"], 600)]
+        if "/2/" in url:
+            linhas.append([ini, 10.0, 40.0, 50])  # canais discordam: descartado
+        return _Resp({"fields": ["time_stamp", "pm2.5_cf_1_a", "pm2.5_cf_1_b", "humidity"], "data": linhas})
+
+    cur0 = {"1": agora - 3 * 3600, "2": agora - 2 * 86400}
+    pts, cur = coletar.historico_purpleair(cfg, "k", cur0, agora, get=get, pausa=0)
+    assert len(pedidos) == 2
+    assert len(pts["pa-a"]) == 18 and len(pts["pa-b"]) == 2 * 144
+    assert all(t % 600 == 0 for t, _ in pts["pa-a"]) and pts["pa-a"][0][1] == round(coletar.epa_pm25(20.5, 50), 1)
+    assert cur == {"1": agora - 3600, "2": agora - 3600}   # a última hora é buscada de novo
+    # sensor novo, sem cursor: começa 59 dias atrás, em janelas de 14 dias, até o limite de requisições
+    pedidos.clear()
+    pts, cur = coletar.historico_purpleair(cfg, "k", {}, agora, get=get, pausa=0, max_req=6)
+    assert len(pedidos) == 6 and pedidos[0][1] == agora - 59 * 86400
+    assert cur["1"] == agora - 3600 and cur["2"] == agora - 59 * 86400 + 14 * 86400
+
+
+def test_historico_completa_serie_e_media():
+    cfg = coletar.carregar_config()
+    s0 = cfg["purpleair"]["sensores"][0]
+    agora = 1_796_000_000
+    sim = {"fields": ["sensor_index", "last_seen", "humidity", "pm2.5_cf_1_a", "pm2.5_cf_1_b"],
+           "data": [[s0["indice"], agora - 120, 50, 30, 30]]}
+    leit = coletar.ler_purpleair(cfg, None, sim, {s0["indice"]: (-15.6, -56.1)})
+    extras = {s0["id"]: [(t, 10.0) for t in range((agora - 86400) // 600 * 600, agora - 600, 600)]}
+    est = coletar.atualizar_estado(None, leit, agora, 10, extras)
+    e = next(x for x in est["estacoes"] if x["id"] == s0["id"])
+    assert e["completude"] == 1.0 and e["representativo"]
+    assert abs(e["medias"]["MP2,5"] - 10.0) < 0.2       # a média de 24 h vem do histórico
+    assert e["serie"]["MP2,5"]["t"] == sorted(e["serie"]["MP2,5"]["t"])

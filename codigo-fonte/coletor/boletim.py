@@ -236,7 +236,9 @@ def pendentes(db, hoje: date) -> list[str]:
             meses[ym] = (s.to_dict() or {}).get("dias", {}) if s.exists else {}
     out = []
     for d in dias:
-        if d.strftime("%d") in meses[d.strftime("%Y-%m")]:
+        r = meses[d.strftime("%Y-%m")].get(d.strftime("%d"))
+        # refaz dias sem boletim, dias que saíram vazios (dados chegaram depois) e os 3 últimos
+        if r and r.get("mun") and d < hoje - timedelta(days=3):
             continue
         iso = d.isoformat()
         if db.collection("medicoes").document(iso).get().exists or db.collection("historico").document(iso).get().exists:

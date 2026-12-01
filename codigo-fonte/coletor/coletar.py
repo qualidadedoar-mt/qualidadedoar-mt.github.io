@@ -33,6 +33,13 @@ PERIODO_H = {"MP2,5": 24, "MP10": 24, "SO2": 24, "O3": 8, "CO": 8, "NO2": 1}
 # enquanto algum sensor da lista ainda não tem coordenada conhecida.
 CAMPOS_MEDIDA = ["last_seen", "humidity", "pm2.5_cf_1_a", "pm2.5_cf_1_b"]
 CAMPOS_POSICAO = ["latitude", "longitude"]
+# Histórico da PurpleAir (médias de 10 min) para preencher o que as coletas não pegaram:
+# o agendamento do GitHub Actions pula muitas execuções, então cada coleta busca tudo desde
+# a anterior. Custo: ~3 campos x 144 linhas por sensor por dia.
+CAMPOS_HIST = ["pm2.5_cf_1_a", "pm2.5_cf_1_b", "humidity"]
+HIST_DIAS_MAX = 59        # a PurpleAir guarda médias de 10 min por 60 dias
+HIST_JANELA_DIAS = 14     # período por requisição
+HIST_REQ_MAX = 60         # requisições de histórico por coleta (o resto fica para a próxima)
 # Códigos curtos usados como chave nos documentos medicoes/AAAA-MM-DD
 COD = {"MP2,5": "pm25", "MP10": "pm10", "O3": "o3", "NO2": "no2", "SO2": "so2", "CO": "co"}
 
@@ -157,6 +164,57 @@ def ler_purpleair(cfg: dict, chave: str | None, simulado: dict | None,
     return saida
 
 
+def historico_purpleair(cfg: dict, chave: str, cursores: dict, agora: int, get=None,
+                        max_req: int = HIST_REQ_MAX, pausa: float = 1.0) -> tuple[dict, dict]:
+    """Médias de 10 min de cada sensor desde o último ponto já buscado.
+
+    cursores: {"indice": timestamp até onde já buscou}. Retorna ({id: [(t, MP2,5 corrigido)]},
+    cursores novos). A última hora é sempre buscada de novo (a PurpleAir fecha as médias com atraso).
+    """
+    if get is None:
+        import requests
+        get = requests.get
+    aj = cfg.get("ajuste_local", {})
+    pontos, cur, n = {}, dict(cursores or {}), 0
+    for s in cfg.get("purpleair", {}).get("sensores", []):
+        idx, sid = s["indice"], s.get("id", f"pa-{s['indice']}")
+        ini = max(int(cur.get(str(idx), 0)), agora - HIST_DIAS_MAX * 86400)
+        while ini < agora - 600 and n < max_req:
+            fim = min(ini + HIST_JANELA_DIAS * 86400, agora)
+            r = get(f"https://api.purpleair.com/v1/sensors/{idx}/history",
+                    params={"start_timestamp": ini, "end_timestamp": fim, "average": 10,
+                            "fields": ",".join(CAMPOS_HIST)},
+                    headers={"X-API-Key": chave.strip()}, timeout=60)
+            n += 1
+            if r.status_code != 200:
+                try:
+                    corpo = r.json()
+                    motivo = f"{corpo.get('error')}: {corpo.get('description')}"
+                except ValueError:
+                    motivo = r.text[:200]
+                print(f"Histórico {idx}: HTTP {r.status_code} - {motivo}")
+                if r.status_code in (402, 403):
+                    return pontos, cur  # sem pontos ou chave sem permissão: para tudo
+                break
+            d = r.json()
+            campos = d.get("fields", [])
+            for linha in d.get("data", []):
+                x = dict(zip(campos, linha))
+                m, _, ok = media_ab(x.get("pm2.5_cf_1_a"), x.get("pm2.5_cf_1_b"))
+                if m is None or not ok or x.get("time_stamp") is None:
+                    continue
+                v = ajuste_local(epa_pm25(m, x.get("humidity")), aj.get("inclinacao", 1.0), aj.get("intercepto", 0.0))
+                pontos.setdefault(sid, []).append((int(x["time_stamp"]), round(v, 1)))
+            cur[str(idx)] = min(fim, agora - 3600)
+            ini = fim
+            if pausa:
+                time.sleep(pausa)
+    for sid in pontos:
+        pontos[sid] = sorted(set(pontos[sid]))
+    print(f"Histórico PurpleAir: {n} requisições, {sum(len(p) for p in pontos.values())} médias de 10 min")
+    return pontos, cur
+
+
 def ler_entradas(db, simulado: list | None) -> list[dict]:
     """Estações locais (Thermo Grid 5000, AQMS06) enviadas pelo agente_local."""
     if simulado is not None:
@@ -178,7 +236,8 @@ def ler_entradas(db, simulado: list | None) -> list[dict]:
 
 
 # ---------------------------------------------------------------- cálculo
-def atualizar_estado(anterior: dict | None, leituras: list[dict], agora: int, intervalo_min: int) -> dict:
+def atualizar_estado(anterior: dict | None, leituras: list[dict], agora: int, intervalo_min: int,
+                     extras: dict | None = None) -> dict:
     est_ant = {e["id"]: e for e in (anterior or {}).get("estacoes", [])}
     limite = agora - JANELA_H * 3600
     estacoes = []
@@ -192,6 +251,15 @@ def atualizar_estado(anterior: dict | None, leituras: list[dict], agora: int, in
             if not s["t"] or r["t"] > s["t"][-1]:
                 s["t"].append(r["t"])
                 s["v"].append(v)
+        hist = [(t, v) for t, v in (extras or {}).get(r["id"], []) if t >= limite]
+        if hist:  # médias de 10 min do histórico substituem as leituras soltas do mesmo período
+            s = serie.setdefault("MP2,5", {"t": [], "v": []})
+            ult = hist[-1][0] + 600
+            pares = dict(hist)
+            for t, v in zip(s["t"], s["v"]):
+                if t >= ult or t < hist[0][0]:
+                    pares.setdefault(t, v)
+            s["t"], s["v"] = [list(x) for x in zip(*sorted(pares.items()))]
         for pol in list(serie):  # corta a janela
             s = serie[pol]
             k = next((i for i, t in enumerate(s["t"]) if t >= limite), len(s["t"]))
@@ -298,17 +366,29 @@ def main() -> int:
                 if e.get("indice") is not None and e.get("lat") is not None}
 
     erro_pa = None
+    chave = os.environ.get("PURPLEAIR_API_KEY")
     try:
-        leituras = ler_purpleair(cfg, os.environ.get("PURPLEAIR_API_KEY"), sim.get("purpleair") if sim else None, posicoes)
+        leituras = ler_purpleair(cfg, chave, sim.get("purpleair") if sim else None, posicoes)
     except ErroPurpleAir as e:
         print(f"ERRO: {e}", file=sys.stderr)
         erro_pa, leituras = e, []
+    # histórico de 10 min desde a última coleta (preenche as execuções que o GitHub pulou)
+    extras, cursores_ref, cursores = {}, None, {}
+    if chave and not sim and db is not None:
+        cursores_ref = db.collection("portal").document("cursores")
+        snap_c = cursores_ref.get()
+        cursores = (snap_c.to_dict() or {}).get("purpleair", {}) if snap_c.exists else {}
+        try:
+            extras, cursores = historico_purpleair(cfg, chave, cursores, agora,
+                                                   max_req=int(os.environ.get("QAR_HIST_REQ", HIST_REQ_MAX)))
+        except Exception as e:  # o histórico é complemento: não derruba a coleta
+            print(f"Histórico PurpleAir falhou: {e}", file=sys.stderr)
     leituras += ler_entradas(db, sim.get("entrada") if sim else None)
     if not leituras:
         print("Nenhuma fonte de dados disponível; nada publicado (o portal segue em modo demonstração).")
         return 1 if erro_pa else 0
 
-    estado = atualizar_estado(anterior, leituras, agora, intervalo)
+    estado = atualizar_estado(anterior, leituras, agora, intervalo, extras)
 
     if a.saida:
         Path(a.saida).write_text(json.dumps(estado, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -318,8 +398,11 @@ def main() -> int:
     db.collection("portal").document("estado").set(estado)
     # medições do dia: um documento por dia, todos os poluentes de cada estação por horário
     # (substitui historico/, que guardava só o MP2,5; o boletim ainda lê os dias antigos de lá)
-    for dia, dados in pontos_medicoes(leituras).items():
+    hist_leit = [{"id": sid, "t": t, "valores": {"MP2,5": v}} for sid, pts in extras.items() for t, v in pts]
+    for dia, dados in pontos_medicoes(hist_leit + leituras).items():
         db.collection("medicoes").document(dia).set(dados, merge=True)
+    if cursores_ref is not None:
+        cursores_ref.set({"purpleair": cursores})
     print(f"Publicado: {len(estado['estacoes'])} estações, {sum(e['online'] for e in estado['estacoes'])} online")
     return 1 if erro_pa else 0  # falha visível no Actions, mas as estações locais já foram publicadas
 
