@@ -36,6 +36,8 @@ MIN_HORAS_REPR = 18      # 75% das horas: média diária representativa
 MIN_HORAS_CALC = 12      # abaixo disso o dia fica sem índice
 MIN_HORAS_MOVEL8 = 6     # de 8 horas na janela móvel
 DIAS_PENDENTES = 40      # quantos dias para trás a rotina confere
+# Valores fisicamente impossíveis (defeito de sensor) não entram nas médias
+MAX_VALIDO = {"pm25": 1000, "pm10": 2000, "o3": 2000, "no2": 5000, "so2": 5000, "co": 100}
 
 
 def _r(v, cod):
@@ -44,11 +46,12 @@ def _r(v, cod):
     return round(v, 2 if cod == "co" else 1)
 
 
-def horarias(pontos: dict | None) -> list:
+def horarias(pontos: dict | None, cod: str | None = None) -> list:
     """{HHMM: v} -> 24 médias horárias (None quando a hora não tem dado)."""
     soma, n = [0.0] * 24, [0] * 24
+    lim = MAX_VALIDO.get(cod, float("inf"))
     for hhmm, v in (pontos or {}).items():
-        if v is None:
+        if v is None or not (0 <= float(v) <= lim):
             continue
         h = int(str(hhmm).zfill(4)[:2])
         if 0 <= h < 24:
@@ -68,8 +71,8 @@ def moveis(ontem: list, hoje: list, janela: int, minimo: int) -> list:
 
 
 def calcular_poluente(cod: str, pts_ontem: dict | None, pts_hoje: dict | None) -> dict | None:
-    hh = horarias(pts_hoje)
-    ho = horarias(pts_ontem)
+    hh = horarias(pts_hoje, cod)
+    ho = horarias(pts_ontem, cod)
     validas = [v for v in hh if v is not None]
     if not validas:
         return None

@@ -32,6 +32,8 @@ def test_ab():
     assert media_ab(10, 11)[2] is True
     assert media_ab(10, 40)[2] is False
     assert media_ab(None, 12)[0] == 12
+    assert media_ab(23000, 23100)[2] is False     # sensor com defeito (Poconé, nov/2026)
+    assert media_ab(None, 1500)[2] is False
 
 
 def test_municipio():

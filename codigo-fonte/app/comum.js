@@ -66,10 +66,12 @@ export function quando(ms) {
 /* ---------- Boletim diário (espelho de coletor/boletim.py) ---------- */
 const MIN_HORAS_REPR = 18, MIN_HORAS_CALC = 12, MIN_HORAS_MOVEL8 = 6;
 const rnd = (v, cod) => v == null ? null : Math.round(v * (cod === "co" ? 100 : 10)) / (cod === "co" ? 100 : 10);
-export function horarias(pts) {
-  const soma = new Array(24).fill(0), n = new Array(24).fill(0);
+// Valores fisicamente impossíveis (defeito de sensor) não entram nas médias
+const MAX_VALIDO = { pm25: 1000, pm10: 2000, o3: 2000, no2: 5000, so2: 5000, co: 100 };
+export function horarias(pts, cod) {
+  const soma = new Array(24).fill(0), n = new Array(24).fill(0), lim = MAX_VALIDO[cod] ?? Infinity;
   for (const [hhmm, v] of Object.entries(pts || {})) {
-    if (v == null) continue; const h = +String(hhmm).padStart(4, "0").slice(0, 2);
+    if (v == null || !(v >= 0 && v <= lim)) continue; const h = +String(hhmm).padStart(4, "0").slice(0, 2);
     if (h >= 0 && h < 24) { soma[h] += +v; n[h]++; }
   }
   return soma.map((s, h) => n[h] ? s / n[h] : null);
@@ -80,7 +82,7 @@ export function moveis(ontem, hoje, jan, min) {
   return out;
 }
 export function calcPoluente(cod, pOntem, pHoje) {
-  const hh = horarias(pHoje), ho = horarias(pOntem), val = hh.filter(v => v != null);
+  const hh = horarias(pHoje, cod), ho = horarias(pOntem, cod), val = hh.filter(v => v != null);
   if (!val.length) return null;
   const tipo = TIPO_DIA[cod], ult = hh.map(v => v != null).lastIndexOf(true); let mov = null, conc = null;
   // a média móvel só existe até a última hora medida do dia (não projeta horas que ainda não chegaram)

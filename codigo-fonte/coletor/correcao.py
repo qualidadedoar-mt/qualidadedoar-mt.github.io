@@ -8,11 +8,21 @@
 """
 from __future__ import annotations
 
+# Faixa física do sensor (Plantower PMS5003): acima disso é defeito do canal
+# (inseto, teia, poeira no laser ou falha eletrônica), não poluição.
+FAIXA_MAX = 1000.0
+
+
+def fora_da_faixa(a: float | None, b: float | None) -> bool:
+    return any(v is not None and (v < 0 or v > FAIXA_MAX) for v in (a, b))
+
 
 def media_ab(a: float | None, b: float | None) -> tuple[float | None, float | None, bool]:
     """Retorna (média, |A-B|, válido)."""
     if a is None and b is None:
         return None, None, False
+    if fora_da_faixa(a, b):
+        return (a if a is not None else b), None, False
     if a is None or b is None:
         v = a if a is not None else b
         return v, None, True  # um canal só: aceito, mas sem verificação cruzada

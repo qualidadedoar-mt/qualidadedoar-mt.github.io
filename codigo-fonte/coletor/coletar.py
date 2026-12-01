@@ -21,7 +21,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from correcao import ajuste_local, epa_pm25, media_ab  # noqa: E402
+from correcao import ajuste_local, epa_pm25, fora_da_faixa, media_ab  # noqa: E402
 from iqar import iqar_estacao  # noqa: E402
 
 AQUI = Path(__file__).resolve().parent
@@ -158,7 +158,8 @@ def ler_purpleair(cfg: dict, chave: str | None, simulado: dict | None,
             v = ajuste_local(v, aj.get("inclinacao", 1.0), aj.get("intercepto", 0.0))
             reg["valores"]["MP2,5"] = round(v, 1)
         else:
-            reg["qc"] = "canais A e B discordam" if m is not None else "sem dado de MP2,5"
+            reg["qc"] = ("leitura fora da faixa do sensor (possível defeito)" if fora_da_faixa(d.get("pm2.5_cf_1_a"), d.get("pm2.5_cf_1_b"))
+                         else "canais A e B discordam" if m is not None else "sem dado de MP2,5")
         saida.append(reg)
     print(f"PurpleAir: {len(saida)} sensores lidos")
     return saida
@@ -260,8 +261,11 @@ def atualizar_estado(anterior: dict | None, leituras: list[dict], agora: int, in
                 if t >= ult or t < hist[0][0]:
                     pares.setdefault(t, v)
             s["t"], s["v"] = [list(x) for x in zip(*sorted(pares.items()))]
-        for pol in list(serie):  # corta a janela
+        for pol in list(serie):  # corta a janela e tira valores impossíveis (defeito de sensor)
             s = serie[pol]
+            if pol in ("MP2,5", "MP10"):
+                ok = [i for i, v in enumerate(s["v"]) if v is None or 0 <= v <= 1000]
+                s["t"], s["v"] = [s["t"][i] for i in ok], [s["v"][i] for i in ok]
             k = next((i for i, t in enumerate(s["t"]) if t >= limite), len(s["t"]))
             s["t"], s["v"] = s["t"][k:], s["v"][k:]
             if not s["t"]:

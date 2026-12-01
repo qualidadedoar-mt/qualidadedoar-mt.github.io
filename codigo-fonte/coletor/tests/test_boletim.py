@@ -79,3 +79,10 @@ def test_dia_parcial_movel_nao_projeta():
     p = B.calcular_poluente("o3", ontem["t"]["o3"], hoje["t"]["o3"])
     assert all(v is None for v in p["movel"][14:])
     assert p["conc"] == p["max_movel"]
+
+
+def test_valor_impossivel_ignorado():
+    hoje = {"pa": {"pm25": dia_cheio(lambda h: 23000.0 if h < 6 else 12.0)}}
+    b = B.montar_boletim("2026-11-30", hoje, {}, {"pa": {"municipio": "Poconé"}})
+    p = b["estacoes"][0]["poluentes"]["pm25"]
+    assert p["horas"] == 18 and p["conc"] == 12.0
