@@ -1,0 +1,7 @@
+[Unit]
+Description=Vigia do panna: reinicia a aquisicao da Thermo se ela parar de gravar
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/local/lib/qar-thermo/vigia-panna.sh
+Nice=10

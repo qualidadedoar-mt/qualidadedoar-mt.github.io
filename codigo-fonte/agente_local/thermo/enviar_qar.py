@@ -6,7 +6,8 @@ e nao mexe no senddata.py nem no envio ao QAR antigo.
 
 - Unidades do GM-5000: CO em ppm; O3, NO2 e SO2 em ppb (convertidos para ug/m3 com a
   temperatura e a pressao medidas, como no QAR antigo); MP2,5 e MP10 em ug/m3.
-- timeRec e gravado em hora local (Cuiaba) como se fosse UTC: o horario real e timeRec + 4 h.
+- timeRec e o instante real em UTC (epoch). As medias sao agrupadas em hora local de Cuiaba
+  (UTC - fuso_h), que e a hora usada pelo portal.
 - Autenticacao: login anonimo do Firebase. A credencial (refresh token) e criada na primeira
   execucao e fica so em /var/lib/qar-thermo/credencial.json (600). O administrador libera a
   estacao na pagina Equipe do portal; ate la o script so registra o pedido e sai.
@@ -87,14 +88,14 @@ def converter(linha):
     return out
 
 
-def medias_10min(linhas, minimo=3):
-    """linhas: dicts com timeRec (hora local) -> {dia: {cod: {HHMM: media}}} e contagens."""
+def medias_10min(linhas, minimo=3, fuso_h=0):
+    """linhas: dicts com timeRec (UTC) -> {dia: {cod: {HHMM: media}}} em hora local (UTC - fuso_h)."""
     soma, n = {}, {}
     for linha in linhas:
         t = linha.get("timeRec")
         if t is None:
             continue
-        inicio = int(t) // 600 * 600
+        inicio = (int(t) - int(fuso_h * 3600)) // 600 * 600   # inicio do bloco em hora local
         for cod, v in converter(linha).items():
             k = (inicio, cod)
             soma[k] = soma.get(k, 0.0) + v
@@ -103,7 +104,7 @@ def medias_10min(linhas, minimo=3):
     for (inicio, cod), s in soma.items():
         if n[(inicio, cod)] < minimo:
             continue
-        dt = datetime.datetime.utcfromtimestamp(inicio)   # timeRec ja esta em hora local
+        dt = datetime.datetime.utcfromtimestamp(inicio)
         dia, hhmm = dt.strftime("%Y-%m-%d"), dt.strftime("%H%M")
         casas = 3 if cod == "co" else 2
         out.setdefault(dia, {}).setdefault(cod, {})[hhmm] = round(s / n[(inicio, cod)], casas)
@@ -223,6 +224,15 @@ class Firestore(object):
         corpo = {"fields": {campo: valor(dados)}}
         self._ok(self.http.patch(url, json=corpo, headers=self._h(), timeout=(10, 120)), "gravar " + dia)
 
+    def limpar_dia(self, dia):
+        """Remove o campo da estacao em medicoes/{dia}, se o documento existir."""
+        campo = self.cfg["estacao"]
+        url = (self.base + "/medicoes/" + dia + "?updateMask.fieldPaths=%60" + campo + "%60"
+               + "&currentDocument.exists=true")
+        r = self.http.patch(url, json={"fields": {}}, headers=self._h(), timeout=(10, 60))
+        if r.status_code != 404:
+            self._ok(r, "limpar " + dia)
+
     def gravar_entrada(self, t_utc, valores, n):
         corpo = {"fields": {"t": valor(int(t_utc)), "valores": valor(valores), "n": valor(int(n)),
                             "hostname": valor(socket.gethostname()),
@@ -241,10 +251,11 @@ def executar(cfg, desde=None, teste=False, http=None, agora=None):
         hoje = datetime.datetime.utcfromtimestamp(agora_local).date()
         inicio = (datetime.datetime.combine(hoje - datetime.timedelta(days=cfg["dias"] - 1), datetime.time())
                   - datetime.datetime(1970, 1, 1)).total_seconds()
-    linhas = ler_banco(cfg["banco"], inicio)
+    fuso_s = cfg["fuso_h"] * 3600
+    linhas = ler_banco(cfg["banco"], inicio + fuso_s)   # inicio e meia-noite local; timeRec e UTC
     # leituras com data no futuro (relogio errado) nao entram
-    linhas = [l for l in linhas if l.get("timeRec") is not None and l["timeRec"] <= agora_local + 600]
-    med = medias_10min(linhas, cfg["min_leituras_10min"])
+    linhas = [l for l in linhas if l.get("timeRec") is not None and l["timeRec"] <= agora + 600]
+    med = medias_10min(linhas, cfg["min_leituras_10min"], cfg["fuso_h"])
     ult = ultimo_bloco(med, agora_local)
     resumo = {"leituras": len(linhas), "dias": sorted(med), "ultimo_local": None}
     if ult:
@@ -263,6 +274,16 @@ def executar(cfg, desde=None, teste=False, http=None, agora=None):
         return 0
     for dia in sorted(med):
         fs.gravar_dia(dia, med[dia])
+    if desde:   # na carga do historico, apaga dias da faixa que ficaram sem dados
+        d = datetime.datetime.strptime(desde, "%Y-%m-%d").date()
+        hoje = datetime.datetime.utcfromtimestamp(agora_local).date()
+        limpos = 0
+        while d <= hoje:
+            if d.isoformat() not in med:
+                fs.limpar_dia(d.isoformat())
+                limpos += 1
+            d += datetime.timedelta(days=1)
+        resumo["dias_limpos"] = limpos
     if ult and ult[0] + cfg["fuso_h"] * 3600 >= agora - 3 * 3600:
         valores = {NOME_POL[c]: v for c, v in ult[1].items()}
         fs.gravar_entrada(ult[0] + cfg["fuso_h"] * 3600, valores, len(linhas))

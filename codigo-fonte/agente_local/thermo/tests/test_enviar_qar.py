@@ -3,7 +3,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import enviar_qar as E
 
-T0 = 1796083200  # 2026-12-01 00:00 "local" (timeRec da Thermo)
+T0 = 1796083200  # 2026-12-01 00:00 (rotulo); em Cuiaba isso e T0 + 4 h em UTC
+U0 = T0 + 4 * 3600   # timeRec (UTC) de 2026-12-01 00:00 local
 
 
 def banco(linhas):
@@ -27,9 +28,9 @@ def test_conversao_igual_ao_qar_antigo():
 
 
 def test_medias_10min_e_horario_local():
-    linhas = [{"timeRec": T0 + 60 * k, "pm2p5": float(k), "co": 1.0, "sensorTemp": 25, "pressure": 101.325}
+    linhas = [{"timeRec": U0 + 60 * k, "pm2p5": float(k), "co": 1.0, "sensorTemp": 25, "pressure": 101.325}
               for k in range(20)]
-    m = E.medias_10min(linhas, minimo=3)
+    m = E.medias_10min(linhas, minimo=3, fuso_h=4)     # timeRec em UTC -> blocos em hora local
     assert m["2026-12-01"]["pm25"] == {"0000": 4.5, "0010": 14.5}
     assert m["2026-12-01"]["co"]["0000"] == 1.0
     ult = E.ultimo_bloco(m, T0 + 1200)
@@ -70,7 +71,7 @@ def cfg_teste(db):
 
 
 def test_primeira_execucao_pede_liberacao_e_nao_envia():
-    db = banco([(0.5, 0, 20, 5, 10, 20, 99, 30, T0 + 60 * k, "x") for k in range(30)])
+    db = banco([(0.5, 0, 20, 5, 10, 20, 99, 30, U0 + 60 * k, "x") for k in range(30)])
     cfg = cfg_teste(db)
     h = HTTP(perfil=None)
     assert E.executar(cfg, http=h, agora=T0 + 4 * 3600 + 1800) == 0
@@ -83,7 +84,7 @@ def test_primeira_execucao_pede_liberacao_e_nao_envia():
 
 
 def test_estacao_liberada_envia_dia_e_entrada():
-    db = banco([(0.5, 0, 20, 5, 10, 20, 99, 30, T0 + 60 * k, "x") for k in range(30)])
+    db = banco([(0.5, 0, 20, 5, 10, 20, 99, 30, U0 + 60 * k, "x") for k in range(30)])
     cfg = cfg_teste(db)
     E.executar(cfg, http=HTTP(None), agora=T0 + 4 * 3600 + 1800)   # cria credencial
     h = HTTP(perfil=("active", "estacao"))
@@ -98,3 +99,25 @@ def test_estacao_liberada_envia_dia_e_entrada():
     assert ent["t"] == {"integerValue": str(T0 + 4 * 3600 + 1200)}     # bloco 00h20 local = 04h20 UTC
     assert set(ent) == {"t", "valores", "n", "hostname", "atualizado"}
     assert "MP2,5" in ent["valores"]["mapValue"]["fields"]
+
+
+def test_leitura_utc_real_cai_na_hora_local_certa():
+    # 15:23 UTC de 01/12 (quando o panna voltou, 11:22 em Cuiaba) -> bloco 11h20 local
+    m = E.medias_10min([{"timeRec": T0 + 15 * 3600 + 23 * 60 + k, "pm2p5": 5.0} for k in range(3)], 1, 4)
+    assert list(m["2026-12-01"]["pm25"]) == ["1120"]
+    # 02:16 UTC de 02/12 -> 22h10 de 01/12 em Cuiaba
+    m = E.medias_10min([{"timeRec": T0 + 26 * 3600 + 16 * 60, "pm2p5": 5.0}], 1, 4)
+    assert list(m) == ["2026-12-01"] and list(m["2026-12-01"]["pm25"]) == ["2210"]
+
+
+def test_carga_do_historico_limpa_dias_sem_dados():
+    db = banco([(0.5, 0, 20, 5, 10, 20, 99, 30, U0 + 60 * k, "x") for k in range(30)])
+    cfg = cfg_teste(db)
+    E.executar(cfg, http=HTTP(None), agora=U0 + 1800)
+    h = HTTP(perfil=("active", "estacao"))
+    E.executar(cfg, desde="2026-11-29", http=h, agora=U0 + 1800)
+    p = [(u, kw["json"]) for m, u, kw in h.chamadas if m == "PATCH"]
+    limpos = sorted(u.split("/medicoes/")[1][:10] for u, j in p if "currentDocument.exists=true" in u)
+    assert limpos == ["2026-11-29", "2026-11-30"]
+    assert all(j == {"fields": {}} for u, j in p if "currentDocument.exists=true" in u)
+    assert any("/medicoes/2026-12-01?" in u and "currentDocument" not in u for u, _ in p)

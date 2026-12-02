@@ -64,7 +64,13 @@ Aberto direto do disco (`file://`), o portal entra em modo demonstração, sem l
   de 10 min, converte O3/NO2/SO2 de ppb para µg/m³ (temperatura e pressão medidas) e grava
   `medicoes/{dia}` (campo da estação) e `entrada/{estação}`. Entra com login anônimo; na primeira
   vez cria o pedido e o admin clica **Liberar estação** na página Equipe. Instalação como root:
-  `bash instalar.sh thermo-ufmt`. Histórico: `enviar_qar.py --desde AAAA-MM-DD`.
+  `bash instalar.sh thermo-ufmt`. Histórico: `enviar_qar.py --desde AAAA-MM-DD` (refaz os dias e
+  apaga os dias da faixa sem dados). O `timeRec` do `panna.db` é UTC; as médias são gravadas em
+  hora de Cuiabá (UTC−4). Para uma estação nova criar o login anônimo, ligue por alguns minutos
+  *Authentication › Configurações › Ações do usuário › Ativar criação* e desligue em seguida.
+  `bash estabilizar.sh` evita que a aquisição pare: a limpeza do banco (`GridDBPurge`) passa a
+  ser diária, o `vigia-panna.timer` reinicia o `panna` se ele ficar 15 min sem gravar (máx. 1×/h)
+  e a exportação CSV do MCLIMA passa a rodar a cada 10 min.
 - `agente_local/enviar_estacao.py`: alternativa genérica a partir de CSV do datalogger.
 
 ## Método
