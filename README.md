@@ -16,7 +16,7 @@ Em desenvolvimento, o acesso é só para contas criadas pelo administrador.
 | `codigo-fonte/coletor/` | `coletar.py` (PurpleAir, canais A/B, correção EPA, IQAr, publicação) e `boletim.py` (boletim diário) |
 | `codigo-fonte/agente_local/` | Envia ao Firestore os dados das estações Thermo Grid 5000 e AQMS06 |
 | `firestore.rules` | Regras de acesso (publicadas pelo console do Firebase) |
-| `.github/workflows/` | `dados.yml` (coleta a cada 10 min), `boletim.yml` (boletim diário, 00h17) e `testes.yml` |
+| `.github/workflows/` | `dados.yml` (coleta a cada 10 min; cada rodada dura ~1 h e dispara a seguinte), `boletim.yml` (boletim diário, 00h17) e `testes.yml` |
 
 ## Gerar o index.html
 
@@ -54,12 +54,18 @@ Aberto direto do disco (`file://`), o portal entra em modo demonstração, sem l
 - `PURPLEAIR_API_KEY`: chave de leitura da API PurpleAir. Sem ela, a coleta usa só as
   estações locais; sem nenhuma fonte, não publica nada e o portal mostra demonstração.
 
-## Estações locais (Thermo Grid 5000 e AQMS06)
+## Estações locais (Thermo GM-5000 e AQMS06)
 
-No PC que recebe os dados: `pip install firebase-admin`, copie
-`agente_local/config_thermo.exemplo.json` para `config_thermo.json`, ajuste arquivo, colunas e
-caminho da chave (fora do repositório), teste com `--teste` e agende no Agendador de Tarefas a
-cada 10 minutos.
+- Cadastro em `codigo-fonte/coletor/estacoes.json` › `estacoes_locais` (nome, município, posição).
+  `"validacao": true` = aparece no mapa e em Medições, mas fica fora do IQAr, dos boletins e da
+  contagem de dias inadequados. Para liberar, mude para `false`.
+- **Thermo GM-5000** (`codigo-fonte/agente_local/thermo/`): `enviar_qar.py` roda na BeagleBone
+  (Python 3.5) a cada 10 min pelo `qar-thermo.timer`. Lê o `panna.db` só para leitura, faz médias
+  de 10 min, converte O3/NO2/SO2 de ppb para µg/m³ (temperatura e pressão medidas) e grava
+  `medicoes/{dia}` (campo da estação) e `entrada/{estação}`. Entra com login anônimo; na primeira
+  vez cria o pedido e o admin clica **Liberar estação** na página Equipe. Instalação como root:
+  `bash instalar.sh thermo-ufmt`. Histórico: `enviar_qar.py --desde AAAA-MM-DD`.
+- `agente_local/enviar_estacao.py`: alternativa genérica a partir de CSV do datalogger.
 
 ## Método
 

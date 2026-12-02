@@ -5,7 +5,7 @@ import { $, $$, fmt, esc, LV, BP, HEALTH, iqar, lvOf, pill, POL, ORDEM, unid, ca
   hojeMT, horaMT, somaDias, dataLonga, dataCurta, MESES, calcEstacao, montarBoletim, composicaoHTML } from "./comum.js";
 
 const api = () => QAR.api;
-const meta = () => { const m = {}; for (const s of P.ST) m[s.id] = { nome: s.name, municipio: s.mun, tipo: s.t, operador: s.op }; return m; };
+const meta = () => { const m = {}; for (const s of P.ST) m[s.id] = { nome: s.name, municipio: s.mun, tipo: s.t, operador: s.op, validacao: !!s.validacao }; return m; };
 const nomeEst = (id, b) => (P.ST.find(s => s.id === id) || {}).name || (b && (b.estacoes || []).find(e => e.id === id) || {}).nome || id;
 const erroHTML = e => `<p class="muted">Não foi possível carregar (${esc(e.code || e.message || e)}).</p>`;
 
@@ -23,7 +23,7 @@ function opcoesEstacao() {
     const pior = st.map(s => ({ s, o: P.D.stations[s.id] })).sort((a, b) => (b.o.iqar ?? -1) - (a.o.iqar ?? -1))[0];
     MD.est = pior ? pior.s.id : null;
   }
-  $("#md-est").innerHTML = st.map(s => `<option value="${esc(s.id)}"${s.id === MD.est ? " selected" : ""}>${esc(s.name)}${(t => s.name.includes(t) ? "" : " · " + t)(s.t === "pa" ? "PurpleAir" : s.t === "aqms" ? "AQMS06" : "Thermo Grid 5000")}</option>`).join("");
+  $("#md-est").innerHTML = st.map(s => `<option value="${esc(s.id)}"${s.id === MD.est ? " selected" : ""}>${esc(s.name)}${(t => s.name.includes(t) ? "" : " · " + t)(s.t === "pa" ? "PurpleAir" : s.t === "aqms" ? "AQMS06" : "Thermo GM-5000")}${s.validacao ? " (em validação)" : ""}</option>`).join("");
 }
 
 async function carregarMedicoes() {
@@ -60,6 +60,7 @@ function renderMedicoes() {
     </div>
     <p class="small">${r.determinante ? `Determinado pelo <b>${POL[r.determinante]}</b>: ${TIPO_TXT[r.poluentes[r.determinante].tipo]} de <b>${fmt(r.poluentes[r.determinante].conc, casas(r.determinante))} ${unid(r.determinante)}</b>.` : `Ainda sem horas suficientes para o índice do dia (mínimo de 12 horas com dado).`}</p>
     ${composicaoHTML(indices)}
+    ${s && s.validacao ? `<p class="small" style="margin-top:8px;padding:8px 10px;background:var(--warn-bg);border-radius:8px"><b>Equipamento em validação:</b> este índice é só para comparação e não entra no IQAr do município nem nos boletins.</p>` : ""}
     ${r.determinante && !r.representativo ? `<p class="small muted" style="margin-top:8px">Menos de 18 horas com dado: a média do dia ainda não é representativa.</p>` : ""}`;
   // escolha do poluente
   $("#md-pol").innerHTML = cods.map(c => `<button type="button" data-cod="${c}" aria-pressed="${c === MD.cod}">${POL[c]}</button>`).join("");

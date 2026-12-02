@@ -1,0 +1,11 @@
+[Unit]
+Description=Envio das medias de 10 min da Thermo GM-5000 ao QAR (Firestore)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/qar-thermo/enviar_qar.py
+TimeoutStartSec=300
+Nice=10
+IOSchedulingClass=idle

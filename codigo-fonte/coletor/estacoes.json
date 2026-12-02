@@ -136,5 +136,18 @@
         "operador": "Sema-MT · SABA"
       }
     ]
+  },
+  "_nota_estacoes_locais": "Estações que enviam pelo agente local (entrada/{id} e medicoes). validacao=true: aparece no portal, mas fica fora do IQAr, dos boletins e da contagem de dias inadequados até ser liberada (mude para false).",
+  "estacoes_locais": {
+    "thermo-ufmt": {
+      "nome": "UFMT · Física Ambiental (Thermo GM-5000)",
+      "municipio": "Cuiabá",
+      "tipo": "thermo",
+      "lat": -15.6089,
+      "lon": -56.0654,
+      "operador": "UFMT/PPGFA",
+      "hostname": "thermo-grid-883f4a2f499b",
+      "validacao": true
+    }
   }
 }

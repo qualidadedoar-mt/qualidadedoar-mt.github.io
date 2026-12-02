@@ -141,3 +141,14 @@ def test_historico_completa_serie_e_media():
     assert e["completude"] == 1.0 and e["representativo"]
     assert abs(e["medias"]["MP2,5"] - 10.0) < 0.2       # a média de 24 h vem do histórico
     assert e["serie"]["MP2,5"]["t"] == sorted(e["serie"]["MP2,5"]["t"])
+
+
+def test_entrada_local_recebe_cadastro_e_validacao():
+    cfg = coletar.carregar_config()
+    agora = 1_796_000_000
+    sim = [{"id": "thermo-ufmt", "t": agora - 300, "valores": {"MP2,5": 12.0, "SO2": 30.0}}]
+    leit = coletar.ler_entradas(None, sim, cfg)
+    assert leit[0]["municipio"] == "Cuiabá" and leit[0]["tipo"] == "thermo" and leit[0]["validacao"] is True
+    est = coletar.atualizar_estado(None, leit, agora, 10)
+    e = est["estacoes"][0]
+    assert e["validacao"] is True and e["online"] and e["iqar"] is not None

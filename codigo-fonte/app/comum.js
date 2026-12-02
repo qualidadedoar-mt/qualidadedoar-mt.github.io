@@ -116,11 +116,11 @@ export function montarBoletim(dia, hoje, ontem, meta) {
   for (const id of Object.keys(hoje).sort()) {
     const m = meta[id] || {}; const r = calcEstacao(ontem[id], hoje[id]);
     if (!Object.keys(r.poluentes).length) continue;
-    estacoes.push({ id, nome: m.nome || id, municipio: m.municipio || null, tipo: m.tipo || "pa", operador: m.operador || "", ...r });
+    estacoes.push({ id, nome: m.nome || id, municipio: m.municipio || null, tipo: m.tipo || "pa", operador: m.operador || "", validacao: !!m.validacao, ...r });
   }
   const municipios = {};
   for (const e of estacoes) {
-    if (!e.municipio) continue;
+    if (!e.municipio || e.validacao) continue; // estação em validação não entra no índice do município
     const mm = municipios[e.municipio] || (municipios[e.municipio] = { nome: e.municipio, iqar: null, nivel: null, determinante: null, estacao: null, representativo: false, indices: {}, estacoes: [] });
     mm.estacoes.push(e.id);
     for (const [c, p] of Object.entries(e.poluentes)) if (p.indice != null && p.indice > (mm.indices[c] ?? -1)) mm.indices[c] = p.indice;

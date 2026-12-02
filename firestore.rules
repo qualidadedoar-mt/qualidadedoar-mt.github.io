@@ -2,7 +2,8 @@ rules_version = '2';
 
 // QAR · Qualidade do Ar MT
 // Acesso só para contas criadas pelo administrador no Authentication e liberadas em users/{uid}.
-// Papéis: leitor (público em geral), sema (equipe técnica que responde e revisa boletins), admin.
+// Papéis: leitor (público em geral), sema (equipe técnica que responde e revisa boletins), admin,
+// estacao (equipamento que envia as próprias medições; entra com login anônimo e é liberado pelo admin).
 // O coletor e o boletim (GitHub Actions) gravam com a conta de serviço (Admin SDK),
 // que não passa por estas regras.
 service cloud.firestore {
@@ -16,28 +17,43 @@ service cloud.firestore {
     function daEquipe() { return ativo() && perfil().role in ['sema', 'admin']; }
     function texto(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
     function mudou() { return request.resource.data.diff(resource.data).affectedKeys(); }
+    function estacao() { return ativo() && perfil().role == 'estacao'; }
 
     // Perfis: na primeira entrada a pessoa cria o próprio perfil como "pending";
     // só o admin ativa, bloqueia ou muda o papel.
     match /users/{uid} {
       allow read: if logado() && (request.auth.uid == uid || admin());
       allow create: if logado() && request.auth.uid == uid
-        && request.resource.data.keys().hasOnly(['email', 'status', 'role', 'criado'])
         && request.resource.data.status == 'pending'
         && request.resource.data.role == 'leitor'
-        && request.resource.data.email == request.auth.token.email.lower();
+        && ((request.resource.data.keys().hasOnly(['email', 'status', 'role', 'criado'])
+             && request.resource.data.email == request.auth.token.email.lower())
+          // equipamento: login anônimo, pede liberação informando qual estação é
+          || (request.auth.token.firebase.sign_in_provider == 'anonymous'
+             && request.resource.data.keys().hasOnly(['estacao', 'hostname', 'status', 'role', 'criado'])
+             && texto(request.resource.data.estacao, 40)
+             && texto(request.resource.data.hostname, 80)
+             && request.resource.data.criado == request.time));
       allow update: if admin() && request.auth.uid != uid
-        && request.resource.data.keys().hasOnly(['email', 'status', 'role', 'criado', 'atualizado'])
-        && request.resource.data.email == resource.data.email
+        && request.resource.data.keys().hasOnly(['email', 'estacao', 'hostname', 'status', 'role', 'criado', 'atualizado'])
+        && request.resource.data.get('email', null) == resource.data.get('email', null)
+        && request.resource.data.get('estacao', null) == resource.data.get('estacao', null)
         && request.resource.data.status in ['pending', 'active', 'blocked']
-        && request.resource.data.role in ['leitor', 'sema', 'admin'];
+        && request.resource.data.role in ['leitor', 'sema', 'admin', 'estacao']
+        && (request.resource.data.role != 'estacao' || resource.data.get('estacao', null) != null);
       allow delete: if admin() && request.auth.uid != uid;
     }
 
     // Publicado pelas rotinas: resumo em tempo real, medições do dia e boletins.
     match /portal/{doc} { allow read: if ativo(); allow write: if false; }
     match /historico/{dia} { allow read: if ativo(); allow write: if false; }
-    match /medicoes/{dia} { allow read: if ativo(); allow write: if false; }
+    // medições: a estação liberada grava só o próprio campo ({estacao: {poluente: {HHMM: valor}}})
+    match /medicoes/{dia} {
+      allow read: if ativo();
+      allow create: if estacao() && request.resource.data.keys().hasOnly([perfil().estacao]);
+      allow update: if estacao() && mudou().hasOnly([perfil().estacao]);
+      allow delete: if false;
+    }
     match /boletins_mes/{mes} { allow read: if ativo(); allow write: if false; }
     match /boletins/{dia} {
       allow read: if ativo();
@@ -50,8 +66,14 @@ service cloud.firestore {
       allow create, delete: if false;
     }
 
-    // Entrada das estações locais (Thermo Grid 5000, AQMS06): só o admin consulta.
-    match /entrada/{id} { allow read: if admin(); allow write: if false; }
+    // Entrada das estações locais (Thermo, AQMS06): resumo mais recente de cada equipamento.
+    match /entrada/{id} {
+      allow read: if admin() || (estacao() && perfil().estacao == id);
+      allow create, update: if estacao() && perfil().estacao == id
+        && request.resource.data.keys().hasOnly(['t', 'valores', 'hostname', 'atualizado', 'n'])
+        && request.resource.data.t is int && request.resource.data.valores is map;
+      allow delete: if false;
+    }
 
     // Comunidade: "como está o ar na sua região".
     match /comentarios/{id} {

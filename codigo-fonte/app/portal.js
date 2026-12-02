@@ -44,7 +44,7 @@ const DEMO_ST=[
  {id:"pa-chapada",t:"pa",name:"Centro",mun:"Chapada dos Guimarães",lat:-15.461,lon:-55.750,op:"Comunidade",h:8.9,f:71}
 ];
 let ST=DEMO_ST;
-const TYPE={thermo:"Estação de referência Thermo Grid 5000",aqms:"Estação multiparâmetro AQMS06",pa:"Sensor PurpleAir"};
+const TYPE={thermo:"Estação Thermo GM-5000",aqms:"Estação multiparâmetro AQMS06",pa:"Sensor PurpleAir"};
 
 /* ---------- Simulação de dados ---------- */
 function rng(seed){let a=0;for(const ch of seed)a=(a*31+ch.charCodeAt(0))|0;return()=>{a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
@@ -109,7 +109,7 @@ function hourly(sp,nowMs){
 }
 function buildReal(){
   const snap=REAL; const now=new Date(snap.atualizado);
-  ST=(snap.estacoes||[]).filter(e=>e.lat!=null&&MUNBY[e.municipio]).map(e=>({id:e.id,t:e.tipo||"pa",name:e.nome,mun:e.municipio,lat:e.lat,lon:e.lon,op:e.operador||"",_e:e}));
+  ST=(snap.estacoes||[]).filter(e=>e.lat!=null&&MUNBY[e.municipio]).map(e=>({id:e.id,t:e.tipo||"pa",name:e.nome,mun:e.municipio,lat:e.lat,lon:e.lon,op:e.operador||"",validacao:!!e.validacao,_e:e}));
   D={now,stations:{},mun:{},fires:[],alerts:[],real:true,fireTotal:null,wind:null};
   for(const s of ST){
     const e=s._e; const sp=e.serie&&e.serie["MP2,5"]; const ser=hourly(sp,now.getTime());
@@ -127,9 +127,9 @@ function buildReal(){
 }
 function derive(){
   // municípios monitorados: pior estação com dado válido
-  for(const s of ST){const o=D.stations[s.id];const m=D.mun[s.mun]||(D.mun[s.mun]={name:s.mun,st:[],iqar:-1});m.st.push(o);if(o.online&&o.iqar>m.iqar){m.iqar=o.iqar;m.lv=o.lv;m.dom=o.dom;m.pm25=o.pm25}}
+  for(const s of ST){const o=D.stations[s.id];const m=D.mun[s.mun]||(D.mun[s.mun]={name:s.mun,st:[],iqar:-1});m.st.push(o);if(o.online&&!s.validacao&&o.iqar>m.iqar){m.iqar=o.iqar;m.lv=o.lv;m.dom=o.dom;m.pm25=o.pm25}}
   // interpolação IDW por município (MP2,5 24h)
-  const pts=ST.filter(s=>D.stations[s.id].online&&D.stations[s.id].pm25!=null).map(s=>({lon:s.lon,lat:s.lat,v:D.stations[s.id].pm25}));
+  const pts=ST.filter(s=>!s.validacao&&D.stations[s.id].online&&D.stations[s.id].pm25!=null).map(s=>({lon:s.lon,lat:s.lat,v:D.stations[s.id].pm25}));
   D.idw={};
   for(const m of MUN){let n=0,dd=0,minD=1e9;for(const p of pts){const d=Math.hypot((p.lon-m.lon)*KX,p.lat-m.lat)+.05;minD=Math.min(minD,d);const w=1/(d*d);n+=w*p.v;dd+=w}
     const v=dd?n/dd:null; D.idw[m.n]={pm25:v,iqar:v==null?null:iqar("MP2,5",v),dist:minD*111};}
@@ -159,11 +159,11 @@ const ADV={
 
 function munState(name){
   const m=D.mun[name];
-  if(m&&m.st.some(o=>o.online))return{name,iqar:m.iqar,lv:m.lv,dom:m.dom,pm25:m.pm25,pm1h:(()=>{const v=m.st.filter(o=>o.online&&o.pm1h!=null).map(o=>o.pm1h);return v.length?Math.max(...v):null})(),measured:true,st:m.st};
+  if(m&&m.st.some(o=>o.online&&!o.s.validacao))return{name,iqar:m.iqar,lv:m.lv,dom:m.dom,pm25:m.pm25,pm1h:(()=>{const v=m.st.filter(o=>o.online&&!o.s.validacao&&o.pm1h!=null).map(o=>o.pm1h);return v.length?Math.max(...v):null})(),measured:true,st:m.st};
   const e=D.idw[name];return{name,iqar:e.iqar,lv:lvOf(e.iqar),dom:"MP2,5",pm25:e.pm25,pm1h:null,measured:false,dist:e.dist,st:m?m.st:[]};
 }
 // concentrações da estação que define o IQAr do município
-function munPol(ms){const o=(ms.st||[]).filter(o=>o.online&&o.iqar!=null).sort((a,b)=>b.iqar-a.iqar)[0];return o?o.pol:{}}
+function munPol(ms){const o=(ms.st||[]).filter(o=>o.online&&!o.s.validacao&&o.iqar!=null).sort((a,b)=>b.iqar-a.iqar)[0];return o?o.pol:{}}
 function forecast(name){
   const st=munState(name); const r=rng("fc"+name+SCN); const H=D.now.getHours(); const out=[];
   for(let k=1;k<=72;k++){const h=(H+k)%24;let tr;
@@ -248,7 +248,7 @@ function renderMap(host,opt){
   const L=opt.layers; const W=GEO.W,H=GEO.H;
   let s=`<svg class="mapsvg" viewBox="-10 -10 ${W+20} ${H+20}" role="img" aria-label="Mapa de Mato Grosso com a qualidade do ar por município">`;
   for(const m of MUN){
-    const ms=D.mun[m.n]&&D.mun[m.n].st.some(o=>o.online);
+    const ms=D.mun[m.n]&&D.mun[m.n].st.some(o=>o.online&&!o.s.validacao);
     let fill="var(--map-empty)",op=1;
     if(ms){fill=LV[munState(m.n).lv].c;op=.9}
     else if(L.idw){fill=LV[lvOf(D.idw[m.n].iqar)].c;op=.38}
@@ -266,7 +266,7 @@ function renderMap(host,opt){
     if(opt.spread){const sp={"thermo-ufmt":[-16,-14],"aqms06-centro":[16,-14],"pa-ufmt":[-30,8],"pa-cpa":[0,-34],"pa-coxipo":[14,14],"pa-pedra90":[30,28],"pa-vg-centro":[-30,30],"pa-vg-cristo":[-46,6]}[st.id];if(sp){x+=sp[0];y+=sp[1]}}
     const r=st.t==="pa"?(opt.small?6:8):(opt.small?8:10);
     const fill=o.online?LV[o.lv].c:"var(--nd)";
-    s+=`<g class="st" data-st="${st.id}" tabindex="0" role="button" aria-label="${TYPE[st.t]} ${st.name}, ${st.mun}, IQAr ${o.iqar}">${shape(st.t,x,y,r,fill)}${SEL===st.id?`<circle cx="${x}" cy="${y}" r="${r+6}" fill="none" stroke="var(--ink)" stroke-width="2"/>`:""}</g>`;
+    s+=`<g class="st" data-st="${st.id}" tabindex="0" role="button" aria-label="${TYPE[st.t]} ${st.name}, ${st.mun}, IQAr ${o.iqar}">${shape(st.t,x,y,r,st.validacao?"var(--surface)":fill)}${st.validacao?`<circle cx="${x}" cy="${y}" r="${r+3}" fill="none" stroke="${fill}" stroke-width="2.5" stroke-dasharray="3 2"/>`:""}${SEL===st.id?`<circle cx="${x}" cy="${y}" r="${r+6}" fill="none" stroke="var(--ink)" stroke-width="2"/>`:""}</g>`;
   }
   if(opt.labels){for(const n of ["Cuiabá","Sinop","Rondonópolis","Barra do Garças","São Félix do Araguaia","Cáceres","Alta Floresta","Pontes e Lacerda"]){const st=ST.find(s=>s.mun===n);if(!st)continue;const[x,y]=proj(st.lon,st.lat);const left=["São Félix do Araguaia","Barra do Garças"].includes(n);s+=`<text x="${left?x-14:x+14}" y="${y+(n==="Cuiabá"?40:5)}" text-anchor="${left?"end":"start"}">${n}</text>`}}
   s+=`</svg>`;
@@ -312,7 +312,7 @@ function renderPanel(){
   const el=$("#station-panel"); if(!SEL){el.innerHTML=`<div class="panel-empty">Selecione uma estação no mapa.</div>`;return}
   const o=D.stations[SEL],s=o.s;
   const gas=s.t!=="pa"?Object.entries(o.pol).filter(([p])=>p!=="MP2,5").map(([p,v])=>`<div><b>${fmt(v,p==="CO"?1:0)}</b><span>${p} ${BP[p]?BP[p].per+" ("+BP[p].u+")":"(ppb)"}</span></div>`).join(""):`<div><b>${fmt(o.pm10)}</b><span>MP10 24 h (µg/m³)</span></div><div><b>${fmt(o.rh)}%</b><span>umidade relativa</span></div>`;
-  el.innerHTML=`<span class="eyebrow">${TYPE[s.t]}</span><h3 style="margin:4px 0 2px">${s.name}</h3><p class="small muted">${s.mun} · ${s.op}</p>
+  el.innerHTML=`<span class="eyebrow">${TYPE[s.t]}</span><h3 style="margin:4px 0 2px">${s.name}</h3><p class="small muted">${s.mun} · ${s.op}</p>${s.validacao?`<p class="small" style="margin-top:8px;padding:8px 10px;background:var(--warn-bg);border-radius:8px"><b>Em validação.</b> Os valores aparecem para comparação com os sensores vizinhos, mas ainda não entram no IQAr do município nem nos boletins.</p>`:""}
   <div style="margin:10px 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap">${o.online?pill(o.lv,"IQAr "+o.iqar+" · "+LV[o.lv].name):`<span class="pill" style="background:var(--nd)">Fora do ar</span>`}<span class="small muted">dominante: ${o.dom}</span></div>
   ${o.online?composicaoHTML(indicesDe(o.pol)):""}
   <div class="kv"><div><b>${fmt(o.pm1h,1)}</b><span>MP2,5 1 h</span></div><div><b>${fmt(o.pm25,1)}</b><span>MP2,5 24 h</span></div>${gas}</div>
@@ -356,7 +356,7 @@ function renderCalib(){
 function renderNet(){
   const on=ST.filter(s=>D.stations[s.id].online).length;
   $("#net-sum").textContent=`${on} de ${ST.length} equipamentos transmitindo`;
-  $("#net").innerHTML=`<thead><tr><th>Equipamento</th><th>Tipo</th><th>Município</th><th>Operador</th><th>Status</th><th class="r">Completude 24 h</th><th class="r">Canais A/B</th></tr></thead><tbody>${ST.map(s=>{const o=D.stations[s.id];return `<tr><td>${s.name}</td><td>${s.t==="pa"?"PurpleAir":s.t==="aqms"?"AQMS06":"Thermo Grid 5000"}</td><td>${s.mun}</td><td>${s.op}</td><td><i class="dot" style="background:${o.online?"var(--n1)":"var(--n4)"}"></i> ${o.online?ago(o.lastSeenMin):(o.qc||"sem dados "+ago(o.lastSeenMin))}</td><td class="r num">${o.comp==null?"–":o.comp+"%"}</td><td class="r num">${o.ab==null?"–":fmt(o.ab,1)+" µg/m³"}</td></tr>`}).join("")}</tbody>`;
+  $("#net").innerHTML=`<thead><tr><th>Equipamento</th><th>Tipo</th><th>Município</th><th>Operador</th><th>Status</th><th class="r">Completude 24 h</th><th class="r">Canais A/B</th></tr></thead><tbody>${ST.map(s=>{const o=D.stations[s.id];return `<tr><td>${s.name}${s.validacao?' <span class="tag">em validação</span>':""}</td><td>${s.t==="pa"?"PurpleAir":s.t==="aqms"?"AQMS06":"Thermo GM-5000"}</td><td>${s.mun}</td><td>${s.op}</td><td><i class="dot" style="background:${o.online?"var(--n1)":"var(--n4)"}"></i> ${o.online?ago(o.lastSeenMin):(o.qc||"sem dados "+ago(o.lastSeenMin))}</td><td class="r num">${o.comp==null?"–":o.comp+"%"}</td><td class="r num">${o.ab==null?"–":fmt(o.ab,1)+" µg/m³"}</td></tr>`}).join("")}</tbody>`;
 }
 function renderStatic(){
   const munCount=new Set(ST.map(s=>s.mun)).size;

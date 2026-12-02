@@ -86,3 +86,13 @@ def test_valor_impossivel_ignorado():
     b = B.montar_boletim("2026-11-30", hoje, {}, {"pa": {"municipio": "Poconé"}})
     p = b["estacoes"][0]["poluentes"]["pm25"]
     assert p["horas"] == 18 and p["conc"] == 12.0
+
+
+def test_estacao_em_validacao_fora_do_municipio():
+    meta = {"pa": {"municipio": "Cuiabá"}, "th": {"municipio": "Cuiabá", "tipo": "thermo", "validacao": True}}
+    hoje = {"pa": {"pm25": dia_cheio(lambda h: 10.0)}, "th": {"so2": dia_cheio(lambda h: 180.0)}}
+    b = B.montar_boletim("2026-12-01", hoje, {}, meta)
+    assert b["municipios"]["Cuiabá"]["estacao"] == "pa" and b["municipios"]["Cuiabá"]["nivel"] == 1
+    th = next(e for e in b["estacoes"] if e["id"] == "th")
+    assert th["validacao"] and th["iqar"] is not None      # calculado, mas não conta
+    assert B.resumo_dia(b)["est"]["th"]["so2"] == 180.0

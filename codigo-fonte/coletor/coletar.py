@@ -216,16 +216,25 @@ def historico_purpleair(cfg: dict, chave: str, cursores: dict, agora: int, get=N
     return pontos, cur
 
 
-def ler_entradas(db, simulado: list | None) -> list[dict]:
-    """Estações locais (Thermo Grid 5000, AQMS06) enviadas pelo agente_local."""
+def ler_entradas(db, simulado: list | None, cfg: dict | None = None) -> list[dict]:
+    """Estações locais (Thermo, AQMS06) enviadas pelo agente da estação.
+
+    O cadastro (nome, município, posição, "validacao") vem de estacoes.json/estacoes_locais;
+    estação em validação aparece no portal mas não entra no IQAr nem no boletim.
+    """
+    locais = (cfg or {}).get("estacoes_locais", {})
     if simulado is not None:
-        return simulado
+        return [{**{k: v for k, v in locais.get(d["id"], {}).items() if not k.startswith("_")}, **d} for d in simulado]
     if db is None:
         return []
     out = []
     for doc in db.collection("entrada").stream():
         d = doc.to_dict()
         d["id"] = doc.id
+        if doc.id not in locais:
+            print(f"Entrada {doc.id} ignorada: estação não cadastrada em estacoes_locais")
+            continue
+        d.update({k: v for k, v in locais[doc.id].items() if not k.startswith("_")})
         t = d.get("t")
         if hasattr(t, "timestamp"):
             d["t"] = int(t.timestamp())
@@ -308,6 +317,7 @@ def _resumo(r: dict, serie: dict, agora: int, intervalo_min: int) -> dict:
         "iqar": iq, "dominante": dom, "completude": comp,
         "representativo": comp is None or comp >= 0.75,
         "ab": r.get("ab"), "ur": r.get("ur"), "qc": r.get("qc"),
+        "validacao": bool(r.get("validacao")),
         "serie": serie,
     }
 
@@ -387,7 +397,7 @@ def main() -> int:
                                                    max_req=int(os.environ.get("QAR_HIST_REQ", HIST_REQ_MAX)))
         except Exception as e:  # o histórico é complemento: não derruba a coleta
             print(f"Histórico PurpleAir falhou: {e}", file=sys.stderr)
-    leituras += ler_entradas(db, sim.get("entrada") if sim else None)
+    leituras += ler_entradas(db, sim.get("entrada") if sim else None, cfg)
     if not leituras:
         print("Nenhuma fonte de dados disponível; nada publicado (o portal segue em modo demonstração).")
         return 1 if erro_pa else 0

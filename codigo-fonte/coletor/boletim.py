@@ -149,11 +149,12 @@ def montar_boletim(dia: str, hoje: dict, ontem: dict, meta: dict, gerado: dateti
         if not r["poluentes"]:
             continue
         estacoes.append({"id": eid, "nome": m.get("nome", eid), "municipio": m.get("municipio"),
-                         "tipo": m.get("tipo", "pa"), "operador": m.get("operador", ""), **r})
+                         "tipo": m.get("tipo", "pa"), "operador": m.get("operador", ""),
+                         "validacao": bool(m.get("validacao")), **r})
     municipios = {}
     for e in estacoes:
         mun = e["municipio"]
-        if not mun:
+        if not mun or e["validacao"]:  # estação em validação não entra no índice do município
             continue
         mm = municipios.setdefault(mun, {"nome": mun, "iqar": None, "nivel": None, "determinante": None,
                                          "estacao": None, "representativo": False, "indices": {}, "estacoes": []})
@@ -196,14 +197,18 @@ def resumo_dia(b: dict) -> dict:
 def metadados(db) -> dict:
     meta = {}
     cfg = carregar_config()
-    for s in cfg.get("purpleair", {}).get("sensores", []):
-        meta[s["id"]] = {"nome": s.get("nome"), "municipio": s.get("municipio"), "tipo": "pa",
-                         "operador": s.get("operador", "")}
     if db is not None:
         snap = db.collection("portal").document("estado").get()
         for e in (snap.to_dict() or {}).get("estacoes", []) if snap.exists else []:
             meta[e["id"]] = {"nome": e.get("nome"), "municipio": e.get("municipio"),
                              "tipo": e.get("tipo", "pa"), "operador": e.get("operador", "")}
+    # o cadastro do repositório tem a palavra final (inclusive "validacao")
+    for s in cfg.get("purpleair", {}).get("sensores", []):
+        meta[s["id"]] = {"nome": s.get("nome"), "municipio": s.get("municipio"), "tipo": "pa",
+                         "operador": s.get("operador", "")}
+    for eid, s in cfg.get("estacoes_locais", {}).items():
+        meta[eid] = {"nome": s.get("nome"), "municipio": s.get("municipio"), "tipo": s.get("tipo", "thermo"),
+                     "operador": s.get("operador", ""), "validacao": bool(s.get("validacao"))}
     return meta
 
 

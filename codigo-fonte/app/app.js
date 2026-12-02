@@ -21,7 +21,7 @@ const MSG = {
 const erro = (e) => new Error(MSG[e.code] || 'Não foi possível concluir (' + (e.code || e.message) + ').');
 const $ = (s) => document.querySelector(s);
 const esc = (t) => String(t ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const PAPEL = { leitor: 'Leitor', sema: 'Equipe Sema', admin: 'Administrador' };
+const PAPEL = { leitor: 'Leitor', sema: 'Equipe Sema', admin: 'Administrador', estacao: 'Estação' };
 
 if (location.protocol === 'file:') {
   QAR.api = demoApi; // aberto direto do disco: só demonstração, sem login
@@ -144,15 +144,18 @@ function equipe(meuUid) {
       const eu = l.id === meuUid;
       const b = (acao, txt) => `<button class="btn" type="button" data-uid="${esc(l.id)}" data-acao="${acao}">${txt}</button>`;
       const papeis = ['leitor', 'sema', 'admin'].filter((r) => r !== (l.role || 'leitor')).map((r) => b(r, r === 'leitor' ? 'Tornar leitor' : r === 'sema' ? 'Tornar equipe Sema' : 'Tornar admin'));
-      const acoes = eu ? '<span class="small muted">você</span>' : [l.status !== 'active' ? b('ativar', 'Ativar') : b('bloquear', 'Bloquear'), ...papeis].join(' ');
-      return `<tr><td>${esc(l.email)}</td><td>${pill(l.status)}</td><td>${PAPEL[l.role] || 'Leitor'}</td><td style="display:flex;gap:6px;flex-wrap:wrap">${acoes}</td></tr>`;
+      // contas de equipamento (login anônimo da estação): só liberar ou bloquear
+      const acoes = eu ? '<span class="small muted">você</span>' : l.estacao
+        ? (l.status !== 'active' || l.role !== 'estacao' ? b('estacao', 'Liberar estação') : b('bloquear', 'Bloquear'))
+        : [l.status !== 'active' ? b('ativar', 'Ativar') : b('bloquear', 'Bloquear'), ...papeis].join(' ');
+      return `<tr><td>${l.estacao ? `Equipamento <b>${esc(l.estacao)}</b><div class="small muted">${esc(l.hostname || '')}</div>` : esc(l.email)}</td><td>${pill(l.status)}</td><td>${PAPEL[l.role] || 'Leitor'}</td><td style="display:flex;gap:6px;flex-wrap:wrap">${acoes}</td></tr>`;
     }).join('')}</tbody>`;
     $('#eq-pend').textContent = linhas.filter((l) => l.status === 'pending').length || '';
   }, (e) => { tbl.innerHTML = `<tbody><tr><td>Erro ao listar: ${esc(e.code)}</td></tr></tbody>`; });
   tbl.onclick = async (ev) => {
     const bt = ev.target.closest('button[data-acao]');
     if (!bt) return;
-    const mud = { ativar: { status: 'active' }, bloquear: { status: 'blocked' }, admin: { role: 'admin' }, sema: { role: 'sema' }, leitor: { role: 'leitor' } }[bt.dataset.acao];
+    const mud = { ativar: { status: 'active' }, bloquear: { status: 'blocked' }, admin: { role: 'admin' }, sema: { role: 'sema' }, leitor: { role: 'leitor' }, estacao: { status: 'active', role: 'estacao' } }[bt.dataset.acao];
     bt.disabled = true;
     try { await updateDoc(doc(db, 'users', bt.dataset.uid), { ...mud, atualizado: serverTimestamp() }); }
     catch (e) { alert('Não foi possível alterar: ' + (e.code || e.message)); bt.disabled = false; }
