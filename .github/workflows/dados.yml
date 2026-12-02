@@ -1,12 +1,18 @@
 name: Coleta de dados
 
-# A cada 10 minutos: PurpleAir + estações locais -> IQAr -> Firestore (portal/estado).
-# Segredos: FIREBASE_SERVICE_ACCOUNT (JSON da conta de serviço) e PURPLEAIR_API_KEY (opcional
-# até a chave chegar; sem ela a coleta só usa as estações locais ou não publica nada).
+# PurpleAir + estações locais -> IQAr -> Firestore (portal/estado e medicoes/).
+# O agendamento do GitHub pula muitas execuções, então cada rodada coleta 6 vezes
+# (a cada 10 min, por cerca de 1 hora) e no fim dispara a rodada seguinte com o token
+# automático do próprio workflow. O agendamento abaixo só reinicia a corrente se ela parar.
+# Segredos: FIREBASE_SERVICE_ACCOUNT e PURPLEAIR_API_KEY.
 on:
   schedule:
-    - cron: '*/10 * * * *'
+    - cron: '7,37 * * * *'
   workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: write
 
 concurrency:
   group: coleta
@@ -15,7 +21,7 @@ concurrency:
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -24,8 +30,19 @@ jobs:
           cache: pip
           cache-dependency-path: codigo-fonte/coletor/requirements.txt
       - run: pip install -r codigo-fonte/coletor/requirements.txt
-      - name: Coletar, calcular IQAr e publicar
-        run: python codigo-fonte/coletor/coletar.py
+      - name: Coletar a cada 10 minutos por cerca de 1 hora
+        run: |
+          for i in 1 2 3 4 5 6; do
+            echo "::group::Coleta $i ($(date -u +%H:%M) UTC)"
+            python -u codigo-fonte/coletor/coletar.py || echo "::warning::coleta $i terminou com erro"
+            echo "::endgroup::"
+            if [ "$i" -lt 6 ]; then sleep $(( 600 - $(date +%s) % 600 + 20 )); fi
+          done
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PURPLEAIR_API_KEY: ${{ secrets.PURPLEAIR_API_KEY }}
+      - name: Disparar a rodada seguinte
+        if: always() && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run dados.yml --ref main -R "${{ github.repository }}"
