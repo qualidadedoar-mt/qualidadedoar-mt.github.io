@@ -36,6 +36,7 @@ MIN_HORAS_REPR = 18      # 75% das horas: média diária representativa
 MIN_HORAS_CALC = 12      # abaixo disso o dia fica sem índice
 MIN_HORAS_MOVEL8 = 6     # de 8 horas na janela móvel
 DIAS_PENDENTES = 40      # quantos dias para trás a rotina confere
+VERSAO = 2               # mude quando o método mudar: os boletins antigos são refeitos
 # Valores fisicamente impossíveis (defeito de sensor) não entram nas médias
 MAX_VALIDO = {"pm25": 1000, "pm10": 2000, "o3": 2000, "no2": 5000, "so2": 5000, "co": 100}
 
@@ -169,7 +170,7 @@ def montar_boletim(dia: str, hoje: dict, ontem: dict, meta: dict, gerado: dateti
     pior = max(validos, key=lambda m: m["iqar"]) if validos else None
     d = date.fromisoformat(dia)
     return {
-        "versao": 1, "dia": dia, "numero": f"{d.timetuple().tm_yday}/{d.year}",
+        "versao": VERSAO, "dia": dia, "numero": f"{d.timetuple().tm_yday}/{d.year}",
         "gerado": (gerado or datetime.now(TZ_MT)).isoformat(timespec="minutes"),
         "estado": {"municipios": len(validos), "contagem": contagem,
                    "pior": None if pior is None else {k: pior[k] for k in ("nome", "iqar", "nivel", "determinante")}},
@@ -181,7 +182,7 @@ def montar_boletim(dia: str, hoje: dict, ontem: dict, meta: dict, gerado: dateti
 def resumo_dia(b: dict) -> dict:
     p = b["estado"]["pior"]
     return {
-        "iqar": p and p["iqar"], "nivel": p and p["nivel"], "municipio": p and p["nome"],
+        "v": b.get("versao", VERSAO), "iqar": p and p["iqar"], "nivel": p and p["nivel"], "municipio": p and p["nome"],
         "determinante": p and p["determinante"],
         "mun": {n: {"i": m["iqar"], "n": m["nivel"], "d": m["determinante"], "r": m["representativo"]}
                 for n, m in b["municipios"].items() if m["iqar"] is not None},
@@ -241,7 +242,7 @@ def pendentes(db, hoje: date) -> list[str]:
     for d in dias:
         r = meses[d.strftime("%Y-%m")].get(d.strftime("%d"))
         # refaz dias sem boletim, dias que saíram vazios (dados chegaram depois) e os 3 últimos
-        if r and r.get("mun") and d < hoje - timedelta(days=3):
+        if r and r.get("mun") and r.get("v") == VERSAO and d < hoje - timedelta(days=3):
             continue
         iso = d.isoformat()
         if db.collection("medicoes").document(iso).get().exists or db.collection("historico").document(iso).get().exists:
