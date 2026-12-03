@@ -1,0 +1,13 @@
+# Quebra de linha sempre LF no repositorio e na pasta local (evita que o GitHub Desktop
+# mostre arquivos editados pelo site como modificados so por causa do CRLF do Windows).
+* text=auto eol=lf
+
+# binarios
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
