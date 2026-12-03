@@ -4,6 +4,8 @@ name: Coleta de dados
 # O agendamento do GitHub pula muitas execuções, então cada rodada coleta 6 vezes
 # (a cada 10 min, por cerca de 1 hora) e no fim dispara a rodada seguinte com o token
 # automático do próprio workflow. O agendamento abaixo só reinicia a corrente se ela parar.
+# Nas rodadas da madrugada (0h a 6h em Cuiabá) também fecha o boletim do dia anterior,
+# para não depender do agendamento do boletim.yml (que chega a atrasar várias horas).
 # Segredos: FIREBASE_SERVICE_ACCOUNT e PURPLEAIR_API_KEY.
 on:
   schedule:
@@ -21,7 +23,7 @@ concurrency:
 jobs:
   coletar:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,6 +43,19 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           PURPLEAIR_API_KEY: ${{ secrets.PURPLEAIR_API_KEY }}
+      - name: Fechar o boletim do dia anterior (madrugada em Cuiabá)
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 10
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          hora=$(TZ=America/Cuiaba date +%-H)
+          if [ "$hora" -lt 6 ]; then
+            python -u codigo-fonte/coletor/boletim.py
+          else
+            echo "São ${hora}h em Cuiabá: o boletim só é fechado nas rodadas entre 0h e 6h."
+          fi
       - name: Disparar a rodada seguinte
         if: always() && github.ref == 'refs/heads/main'
         env:
